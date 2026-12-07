@@ -83,9 +83,10 @@ const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; bg: BackgroundT; frames
       </AbsoluteFill>
       {seq.audio && <Audio src={resolve(seq.audio.src)} />}
       {cue && (
-        <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: 48 }}>
-          <div style={{ maxWidth: 1500, padding: "14px 28px", borderRadius: 14, background: "rgba(0,0,0,.72)", color: "#FFFFFF",
-            fontFamily: "Inter, Helvetica, Arial, sans-serif", fontSize: 44, fontWeight: 600, lineHeight: 1.25, textAlign: "center" }}>
+        // Sous-titres dans la colonne de texte : ils ne recouvrent jamais la capture.
+        <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: 56, paddingLeft: 120, paddingRight: L.frameW + 120 + 100 }}>
+          <div style={{ maxWidth: "100%", padding: "14px 28px", borderRadius: 14, background: "rgba(0,0,0,.72)", color: "#FFFFFF",
+            fontFamily: "Inter, Helvetica, Arial, sans-serif", fontSize: 40, fontWeight: 600, lineHeight: 1.25, textAlign: "center" }}>
             {cue.text}
           </div>
         </AbsoluteFill>
