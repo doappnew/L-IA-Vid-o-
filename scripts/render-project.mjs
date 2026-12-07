@@ -132,7 +132,7 @@ try {
     sequences.push({
       id: s.id, durationSec, media: { type: "image", src: imgName, ...(size ? { width: size.width, height: size.height } : {}) }, title: s.title,
       ...(s.caption ? { caption: s.caption } : {}), ...(s.narration ? { narration: s.narration } : {}),
-      animation: s.animation, transition: s.transition,
+      animation: s.animation, transition: s.transition, layout: ["left", "right"].includes(s.layout) ? s.layout : "auto",
       ...(s.highlight ? { highlight: { x: s.highlight.x, y: s.highlight.y, w: s.highlight.w, h: s.highlight.h, label: s.highlight.label } } : {}),
       ...(audio ? { audio, subtitles } : {}),
       ...(s.steps?.length ? { steps: s.steps.slice(0, 4).map((st, k) => ({
@@ -156,17 +156,25 @@ try {
   if (PREVIEW) {
     // Une image par capture, au moment où le dernier marqueur est affiché (ou au milieu de la scène).
     const dir = path.join(root, "out", "apercu"); fs.mkdirSync(dir, { recursive: true });
-    const seen = new Set(); let startF = 0;
+    // Une image par scène (côté automatique) + la même capture avec le téléphone de l'autre côté, une fois par forme.
+    const shapes = new Set(); let startF = 0;
+    const sideOf = (q, i) => (q.layout === "left" || q.layout === "right" ? q.layout : i % 2 === 0 ? "right" : "left");
     for (const [i, q] of sequences.entries()) {
       const frames = Math.round(q.durationSec * 30);
-      const key = q.media.src;
-      if (!seen.has(key)) {
-        seen.add(key);
-        const last = q.steps?.length ? q.steps[q.steps.length - 1].startSec + 0.9 : q.durationSec * 0.6;
-        const f = startF + Math.min(frames - 12, Math.round(last * 30));
-        const name = `scene-${String(i + 1).padStart(2, "0")}-${q.media.width ?? "x"}x${q.media.height ?? "x"}.png`;
-        await renderStill({ composition: comp, serveUrl: bundled, inputProps, frame: f, output: path.join(dir, name), browserExecutable: process.env.CHROME_PATH || null });
+      const last = q.steps?.length ? q.steps[q.steps.length - 1].startSec + 0.9 : q.durationSec * 0.6;
+      const f = startF + Math.min(frames - 12, Math.round(last * 30));
+      const shape = `${q.media.width ?? "x"}x${q.media.height ?? "x"}`;
+      const side = sideOf(q, i);
+      const shot = async (props, s) => {
+        const name = `scene-${String(i + 1).padStart(2, "0")}-${shape}-telephone-${s === "right" ? "droite" : "gauche"}.png`;
+        await renderStill({ composition: comp, serveUrl: bundled, inputProps: props, frame: f, output: path.join(dir, name), browserExecutable: process.env.CHROME_PATH || null });
         console.log(`Aperçu : ${name}`);
+      };
+      await shot(inputProps, side);
+      if (!shapes.has(shape)) {
+        shapes.add(shape);
+        const other = side === "right" ? "left" : "right";
+        await shot({ ...inputProps, sequences: sequences.map((x, k) => (k === i ? { ...x, layout: other } : x)) }, other);
       }
       startF += frames;
     }

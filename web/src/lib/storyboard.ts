@@ -14,6 +14,8 @@ export const ANIMATIONS = ["none", "zoom-in", "zoom-out", "pan-up"] as const;
 export const TRANSITIONS = ["none", "fade", "slide"] as const;
 export const STYLES = ["corporate-premium", "tech-moderne", "minimaliste", "elegant-international", "publicite", "tutoriel"] as const;
 
+export const LAYOUTS = ["auto", "left", "right"] as const; // côté du téléphone ; auto = alternance
+
 export const MIN_SCENE = 2;
 export const MAX_SCENE = 30;
 export const MAX_SCENES = 30;
@@ -40,6 +42,8 @@ export const Scene = z.object({
   features: z.array(z.string()),
   // Voix off générée (Phase 5) ; absente des anciens storyboards.
   audio: SceneAudio.nullable().default(null),
+  // Côté du téléphone dans la vidéo ; absent des anciens storyboards = auto (alternance).
+  layout: z.enum(LAYOUTS).default("auto"),
   // Marqueurs de démonstration synchronisés avec la voix ; absents des anciens storyboards.
   steps: z.array(Step).max(MAX_STEPS).default([]),
 });
@@ -111,6 +115,7 @@ export function toRenderStoryboard(doc: StoryboardDocT, screens: Screen[], brand
       ...(s.narration ? { narration: s.narration } : {}),
       animation: s.animation,
       transition: s.transition,
+      layout: s.layout,
       ...(s.highlight ? { highlight: { x: s.highlight.x, y: s.highlight.y, w: s.highlight.w, h: s.highlight.h, label: s.highlight.label } } : {}),
       ...(s.steps.length ? { steps: s.steps.map((st, k) => ({
         x: st.x, y: st.y, w: st.w, h: st.h, style: st.style, number: k + 1,
@@ -136,6 +141,7 @@ export const EditedScene = z.object({
   elementIndex: z.number().int().nullable(),
   features: z.array(z.string()).max(20),
   steps: z.array(StepInput).max(MAX_STEPS, `${MAX_STEPS} marqueurs maximum par scène.`).default([]),
+  layout: z.enum(LAYOUTS).default("auto"),
 });
 export type EditedSceneT = z.infer<typeof EditedScene>;
 
@@ -154,7 +160,7 @@ export function applyEdits(prev: StoryboardDocT, edited: EditedSceneT[], screens
     return {
       id: e.id, assetId: e.assetId, durationSec: e.durationSec,
       title: e.title, caption: e.caption, narration: e.narration,
-      animation: e.animation, transition: e.transition, highlight: hl, features: kept, steps,
+      animation: e.animation, transition: e.transition, highlight: hl, features: kept, steps, layout: e.layout,
       audio: prev.scenes.find((p) => p.id === e.id)?.audio ?? null, // la voix déjà générée est conservée
     };
   });

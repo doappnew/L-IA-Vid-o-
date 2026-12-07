@@ -2,7 +2,7 @@
 // (affichée en entier, objectFit contain), dans une zone plafonnée à 86 % de la hauteur
 // et 42 % de la largeur de la vidéo. Le zoom ne coupe jamais l'élément visé.
 
-export const MAX_H = 0.86, MAX_W = 0.42, BEZEL = 0.012, MAX_ZOOM = 1.12, FREE_ZOOM = 1.06;
+export const MAX_H = 0.86, MAX_W = 0.42, BEZEL = 0.016, RIM = 0.006, BUTTON = 0.006, MAX_ZOOM = 1.12, FREE_ZOOM = 1.06;
 export const DEFAULT_ASPECT = 9 / 19.5; // si la taille de la capture est inconnue
 
 export type Box = { x: number; y: number; w: number; h: number };
@@ -10,11 +10,14 @@ export type Box = { x: number; y: number; w: number; h: number };
 /** Taille du cadre (avec bordure) et de la zone d'affichage, en pixels de la vidéo. */
 export function frameLayout(videoW: number, videoH: number, mediaW?: number, mediaH?: number) {
   const aspect = mediaW && mediaH && mediaW > 0 && mediaH > 0 ? mediaW / mediaH : DEFAULT_ASPECT;
-  const bezel = Math.round(videoH * MAX_H * BEZEL);
-  const maxScreenH = videoH * MAX_H - 2 * bezel, maxScreenW = videoW * MAX_W - 2 * bezel;
+  // Contour métallique (rim) + bordure noire intérieure (bezel) ; boutons latéraux en saillie.
+  const unit = videoH * MAX_H;
+  const rim = Math.max(3, Math.round(unit * RIM)), bezel = Math.max(6, Math.round(unit * BEZEL)), button = Math.max(3, Math.round(unit * BUTTON));
+  const border = rim + bezel;
+  const maxScreenH = videoH * MAX_H - 2 * border, maxScreenW = videoW * MAX_W - 2 * border - 2 * button;
   let screenH = maxScreenH, screenW = screenH * aspect;
   if (screenW > maxScreenW) { screenW = maxScreenW; screenH = screenW / aspect; }
-  return { aspect, bezel, screenW, screenH, frameW: screenW + 2 * bezel, frameH: screenH + 2 * bezel };
+  return { aspect, rim, bezel, button, screenW, screenH, frameW: screenW + 2 * border, frameH: screenH + 2 * border };
 }
 
 /**
@@ -33,3 +36,8 @@ export function safeScale(ox: number, oy: number, keep: Box | null, cap = MAX_ZO
   lim(x0, x1, ox); lim(y0, y1, oy);
   return Math.max(1, s);
 }
+
+/** Côté du téléphone : « auto » alterne (scènes impaires à droite, paires à gauche). */
+export type LayoutChoice = "auto" | "left" | "right";
+export const phoneSide = (layout: LayoutChoice | undefined, index: number): "left" | "right" =>
+  layout === "left" || layout === "right" ? layout : index % 2 === 0 ? "right" : "left";

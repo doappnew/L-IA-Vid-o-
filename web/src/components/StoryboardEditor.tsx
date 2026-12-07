@@ -24,6 +24,7 @@ const toEdit = (c: StoryboardDocT): EditedSceneT[] => c.scenes.map((s) => ({
   id: s.id, assetId: s.assetId, durationSec: s.durationSec, title: s.title, caption: s.caption,
   narration: s.narration, animation: s.animation, transition: s.transition,
   elementIndex: s.highlight?.elementIndex ?? null, features: s.features,
+  layout: s.layout,
   steps: s.steps.map((st) => ({ elementIndex: st.elementIndex, startRatio: st.startRatio, style: st.style, text: st.text })),
 }));
 
@@ -163,7 +164,7 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
     if (!first) return;
     setScenes((l) => [...l, {
       id: `s${Date.now().toString(36)}`, assetId: first.assetId, durationSec: 4, title: first.name.slice(0, 80) || "Nouvelle scène",
-      caption: "", narration: "", animation: "zoom-in", transition: "fade", elementIndex: null, features: [], steps: [],
+      caption: "", narration: "", animation: "zoom-in", transition: "fade", elementIndex: null, features: [], steps: [], layout: "auto",
     }]);
     setDirty(true);
   };
@@ -344,6 +345,13 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
                 <select value={s.elementIndex ?? -1} onChange={(e) => update(i, { elementIndex: Number(e.target.value) < 0 ? null : Number(e.target.value) })}>
                   <option value={-1}>Aucune</option>
                   {scr?.elements.map((o) => <option key={o.index} value={o.index}>{o.label} ({o.type})</option>)}
+                </select>
+
+                <label>Côté du téléphone dans la vidéo</label>
+                <select value={s.layout} onChange={(e) => update(i, { layout: e.target.value as EditedSceneT["layout"] })}>
+                  <option value="auto">Automatique (alternance : {i % 2 === 0 ? "à droite" : "à gauche"})</option>
+                  <option value="right">Téléphone à droite, titre à gauche</option>
+                  <option value="left">Téléphone à gauche, titre à droite</option>
                 </select>
 
                 <StepsEditor steps={s.steps} screen={scr} narration={s.narration} onChange={(steps) => update(i, { steps })} />

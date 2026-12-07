@@ -203,6 +203,7 @@ export function buildStoryboard(raw: RawStoryboardT, screens: Screen[], p: Proje
       highlight: hl,
       features: kept,
       audio: null,
+      layout: "auto",
       steps: stepsFromRaw(r.steps ?? [], screen, narration, `Scène ${i + 1}`, warnings),
     });
   });

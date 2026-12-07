@@ -7,18 +7,26 @@ import { StoryboardT, SequenceT, backgroundOf } from "../schemas/storyboard";
 import { accentColor, cssBackground, frameStyle, type BackgroundT } from "../schemas/color";
 import { PhoneFrame } from "./PhoneFrame";
 import { Markers, stepZoom } from "./Markers";
-import { frameLayout, safeScale, FREE_ZOOM, MAX_ZOOM } from "./layout";
+import { frameLayout, safeScale, phoneSide, FREE_ZOOM, MAX_ZOOM } from "./layout";
 
 const resolve = (src: string) => (src.startsWith("http") ? src : staticFile(src));
 
-const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; bg: BackgroundT; frames: number }> = ({ seq, sb, bg, frames }) => {
+const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; bg: BackgroundT; frames: number; index: number }> = ({ seq, sb, bg, frames, index }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const p = frame / Math.max(1, frames - 1);
 
   const fadeIn = seq.transition === "none" ? 1 : interpolate(frame, [0, 12], [0, 1], { extrapolateRight: "clamp" });
   const fadeOut = seq.transition === "none" ? 1 : interpolate(frame, [frames - 10, frames], [1, 0], { extrapolateLeft: "clamp" });
-  const slideX = seq.transition === "slide" ? interpolate(frame, [0, 14], [120, 0], { extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) }) : 0;
+  // Alternance : scènes impaires téléphone à droite, paires à gauche (sauf choix explicite).
+  const side = phoneSide(seq.layout, index);
+  const dir = side === "right" ? 1 : -1; // le glissement d'entrée vient du côté du téléphone
+  const slideX = seq.transition === "slide" ? dir * interpolate(frame, [0, 14], [120, 0], { extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) }) : 0;
+  // Entrée du téléphone : léger rebond et petite rotation (2,5°) qui se corrige.
+  const enter = spring({ frame, fps, config: { damping: 9, stiffness: 120, mass: 0.7 } });
+  const phoneScale = 0.94 + 0.06 * enter;
+  const phoneRot = dir * 2.5 * (1 - enter);
+  const phoneY = (1 - enter) * 30;
 
   // Zooms : +12 % au plus ; sans cible, zoom léger (+6 %) pour ne couper aucun bord utile.
   let scale = 1, ty = 0;
@@ -58,14 +66,15 @@ const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; bg: BackgroundT; frames
 
   return (
     <AbsoluteFill style={{ opacity: fadeIn * fadeOut, transform: `translateX(${slideX}px)` }}>
-      <AbsoluteFill style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 100, padding: "0 120px" }}>
+      <AbsoluteFill style={{ flexDirection: side === "right" ? "row" : "row-reverse", alignItems: "center", justifyContent: "center", gap: 100, padding: "0 120px" }}>
         <div style={{ flex: 1, minWidth: 0, color: bg.textColor, fontFamily: "Inter, Helvetica, Arial, sans-serif",
           transform: `translateY(${(1 - titleSpring) * 40}px)`, opacity: titleSpring }}>
           <div style={{ width: 70, height: 8, borderRadius: 4, background: accent, marginBottom: 28 }} />
           <div style={{ fontSize: 84, fontWeight: 800, lineHeight: 1.05 }}>{seq.title}</div>
           {seq.caption && <div style={{ fontSize: 38, marginTop: 28, fontWeight: 500, lineHeight: 1.3 }}>{seq.caption}</div>}
         </div>
-        <PhoneFrame width={L.frameW} height={L.frameH} bezel={L.bezel} shadow={frameLook.shadow}>
+        <div style={{ flex: "none", transform: `translateY(${phoneY}px) scale(${phoneScale}) rotate(${phoneRot}deg)` }}>
+        <PhoneFrame width={L.frameW} height={L.frameH} rim={L.rim} bezel={L.bezel} button={L.button} shadow={frameLook.shadow} glare={frameLook.glare} light={frameLook.light}>
           <div style={{ width: screenW, height: screenH, transform: `scale(${scale}) translateY(${ty}%)`, transformOrigin: origin, position: "relative" }}>
             {media}
             {steps.length > 0 && <Markers steps={steps} frame={frame} fps={fps} W={screenW} H={screenH} color={accent} />}
@@ -80,11 +89,12 @@ const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; bg: BackgroundT; frames
             )}
           </div>
         </PhoneFrame>
+        </div>
       </AbsoluteFill>
       {seq.audio && <Audio src={resolve(seq.audio.src)} />}
       {cue && (
-        // Sous-titres dans la colonne de texte : ils ne recouvrent jamais la capture.
-        <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: 56, paddingLeft: 120, paddingRight: L.frameW + 120 + 100 }}>
+        // Sous-titres en bas, centrés dans la colonne de texte : ils ne recouvrent jamais la capture.
+        <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: 56, ...(side === "right" ? { paddingLeft: 120, paddingRight: L.frameW + 120 + 100 } : { paddingRight: 120, paddingLeft: L.frameW + 120 + 100 }) }}>
           <div style={{ maxWidth: "100%", padding: "14px 28px", borderRadius: 14, background: "rgba(0,0,0,.72)", color: "#FFFFFF",
             fontFamily: "Inter, Helvetica, Arial, sans-serif", fontSize: 40, fontWeight: 600, lineHeight: 1.25, textAlign: "center" }}>
             {cue.text}
@@ -100,13 +110,13 @@ export const DemoVideo: React.FC<StoryboardT> = (sb) => {
   const bg = backgroundOf(sb);
   return (
     <AbsoluteFill style={{ background: cssBackground(bg) }}>
-      {sb.sequences.map((seq) => {
+      {sb.sequences.map((seq, index) => {
         const frames = Math.round(seq.durationSec * sb.fps);
         const from = start;
         start += frames;
         return (
           <RSequence key={seq.id} from={from} durationInFrames={frames}>
-            <Scene seq={seq} sb={sb} bg={bg} frames={frames} />
+            <Scene seq={seq} sb={sb} bg={bg} frames={frames} index={index} />
           </RSequence>
         );
       })}
