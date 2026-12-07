@@ -37,6 +37,8 @@ export const SceneAudio = z.object({
   model: z.string(),
   tempo: z.number().optional(), // accélération appliquée (1 = aucune)
   wordsPerSec: z.number().optional(), // débit final mesuré
+  verified: z.boolean().optional(), // transcription relue et conforme au texte
+  defect: z.string().optional(), // voix défectueuse à régénérer (ex. consigne lue)
   subtitles: z.array(Cue),
   generatedAt: z.string(),
 });
@@ -56,6 +58,9 @@ export function durationIssues(scenes: { durationSec: number; narration: string;
 
 export type Tighten = (wav: Uint8Array, text: string) => Promise<{ wav: Uint8Array; durationSec: number; tempo: number; wordsPerSec: number }>;
 
+export type Verify = (wav: Uint8Array, text: string) => Promise<{ ok: boolean; extra: string[]; heardWords: number }>;
+export const MAX_VOICE_TRIES = 3; // 1 essai + 2 régénérations
+
 export type VoiceStore = {
   save(path: string, wav: Uint8Array): Promise<void>;
   insertAsset(row: { storage_path: string; filename: string; size_bytes: number }): Promise<string>; // renvoie l'id
@@ -71,6 +76,7 @@ export async function generateVoices(input: {
   settings: VoiceSettingsT; language: string; userId: string; projectId: string; model: string;
   synth: Synthesize; store: VoiceStore; uuid?: () => string;
   tighten?: Tighten; // post-traitement (silences, accélération) ; absent = audio brut
+  verify?: Verify; // relecture par transcription ; absent = pas de vérification
 }): Promise<{ audio: Map<string, SceneAudioT>; errors: string[] }> {
   const uuid = input.uuid ?? (() => crypto.randomUUID());
   const audio = new Map<string, SceneAudioT>(); const errors: string[] = [];
@@ -79,12 +85,28 @@ export async function generateVoices(input: {
   for (const [i, s] of input.scenes.entries()) {
     if (input.only && s.id !== input.only) continue;
     const text = s.narration.trim();
-    if (!input.only && !input.force && s.audio && s.audio.text === text) continue; // texte inchangé : voix conservée
+    if (!input.only && !input.force && s.audio && s.audio.text === text && !s.audio.defect) continue; // texte inchangé : voix conservée
     if (!text) { if (input.only) errors.push(`Scène ${i + 1} : aucun texte de voix off.`); continue; }
-    if (calls++ > 0 && pause > 0) await new Promise((r) => setTimeout(r, pause)); // une scène à la fois
     try {
-      const raw = await input.synth(text, input.settings.voice, input.settings.speed, { tone: TONES[input.settings.tone as keyof typeof TONES], language: input.language });
-      const r = input.tighten ? await input.tighten(raw.wav, text) : { ...raw, tempo: 1, wordsPerSec: Math.round((text.split(/\s+/).length / raw.durationSec) * 100) / 100 };
+      let r: Awaited<ReturnType<Tighten>> | null = null, spoken = 0, last = "";
+      for (let level = 0; level < MAX_VOICE_TRIES && !r; level++) {
+        if (calls++ > 0 && pause > 0) await new Promise((res) => setTimeout(res, pause)); // une demande à la fois
+        let raw;
+        try {
+          raw = await input.synth(text, input.settings.voice, input.settings.speed, { tone: TONES[input.settings.tone as keyof typeof TONES], language: input.language, styleLevel: level });
+        } catch (e) {
+          if ((e instanceof Error && e.message.startsWith("Limite de Gemini")) || level === MAX_VOICE_TRIES - 1) throw e;
+          last = e instanceof Error ? e.message : "échec"; continue; // style refusé : essai suivant, plus simple
+        }
+        const t = input.tighten ? await input.tighten(raw.wav, text) : { ...raw, tempo: 1, wordsPerSec: Math.round((text.split(/\s+/).length / raw.durationSec) * 100) / 100 };
+        if (!input.verify) { r = t; break; }
+        if (pause > 0) await new Promise((res) => setTimeout(res, pause));
+        const v = await input.verify(t.wav, text);
+        if (v.ok) { r = t; spoken = v.heardWords; }
+        else last = `mots en trop entendus : « ${v.extra.slice(0, 8).join(" ")}${v.extra.length > 8 ? "…" : ""} »`;
+      }
+      if (!r) throw new Error(`voix non conforme après ${MAX_VOICE_TRIES} essais (${last}). Voix non enregistrée.`);
+      if (spoken) r = { ...r, wordsPerSec: Math.round((spoken / r.durationSec) * 100) / 100 }; // débit réel entendu
       const path = `${input.userId}/${input.projectId}/voix-${s.id}-${uuid()}.wav`;
       await input.store.save(path, r.wav);
       const assetId = await input.store.insertAsset({ storage_path: path, filename: `voix-scene-${i + 1}.wav`, size_bytes: r.wav.length });
@@ -92,7 +114,7 @@ export async function generateVoices(input: {
       audio.set(s.id, {
         assetId, storagePath: path, durationSec: Math.round(r.durationSec * 100) / 100, text,
         voice: input.settings.voice, tone: input.settings.tone, speed: input.settings.speed, model: input.model,
-        tempo: r.tempo, wordsPerSec: r.wordsPerSec,
+        tempo: r.tempo, wordsPerSec: r.wordsPerSec, verified: Boolean(input.verify),
         subtitles: buildCues(text, r.durationSec), generatedAt: new Date().toISOString(),
       });
     } catch (e) {

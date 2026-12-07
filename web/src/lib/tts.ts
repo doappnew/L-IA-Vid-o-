@@ -2,7 +2,7 @@ import { geminiPost } from "./gemini";
 
 // Synthèse vocale derrière une interface : pour changer de fournisseur,
 // il suffit d'écrire une autre fonction `synthesize` du même type.
-export type SynthOptions = { tone?: string; language?: string };
+export type SynthOptions = { tone?: string; language?: string; styleLevel?: number };
 export type SynthResult = { wav: Uint8Array; durationSec: number; sampleRate: number };
 export type Synthesize = (text: string, voice: string, speed: number, opts?: SynthOptions) => Promise<SynthResult>;
 
@@ -39,27 +39,34 @@ export function wavInfo(wav: Uint8Array): { sampleRate: number; channels: number
   throw new Error("Audio WAV sans données.");
 }
 
-// Débit soutenu et naturel (environ 140 mots/min), sans longues pauses.
+// Style passé par le champ prévu par l'API (speechMetadata.style), jamais dans le texte lu :
+// gemini-3.8-flash-tts lit mot pour mot tout le champ « text ».
 const PACE: Record<string, string> = {
-  "0.85": "at a steady conversational pace of about 125 words per minute, with short pauses only",
-  "1": "at a lively, natural conversational pace of about 140 words per minute, like a confident product presenter, with short pauses only",
-  "1.15": "at a brisk, energetic pace of about 155 words per minute, with minimal pauses",
+  "0.85": "steady, relaxed pace",
+  "1": "lively, natural pace",
+  "1.15": "brisk, fast pace",
 };
-
-/** Fournisseur Gemini (API generateContent, sortie audio). */
-export const synthesize: Synthesize = async (text, voice, speed, opts = {}) => {
+/** Style selon l'essai : 0 = ton + débit, 1 = débit seul, 2 = aucun style (texte seul). */
+export function ttsStyle(level: number, tone: string | undefined, speed: number): string | null {
   const pace = PACE[String(speed)] ?? PACE["1"];
-  // Consigne de style + texte exact à lire : le modèle ne doit rien ajouter.
-  const prompt = `Read the following text aloud exactly as written, word for word, in a ${opts.tone || "warm"} tone, ${pace}. Do not add anything.\n\n${text}`;
+  if (level <= 0) return `${tone || "warm"}, ${pace}`;
+  if (level === 1) return pace;
+  return null;
+}
+
+/** Fournisseur Gemini (API generateContent, sortie audio). Le texte envoyé = uniquement ce qui doit être dit. */
+export const synthesize: Synthesize = async (text, voice, speed, opts = {}) => {
+  const style = ttsStyle(opts.styleLevel ?? 0, opts.tone, speed);
+  const part = style ? { text, speechMetadata: { style } } : { text };
   const json = await geminiPost(`models/${ttsModel()}:generateContent`, {
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    contents: [{ role: "user", parts: [part] }],
     generationConfig: {
       responseModalities: ["AUDIO"],
       speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
     },
   });
-  const part = json?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data || p?.inline_data?.data);
-  const inline = part?.inlineData ?? part?.inline_data;
+  const out = json?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data || p?.inline_data?.data);
+  const inline = out?.inlineData ?? out?.inline_data;
   if (!inline?.data) throw new Error("Gemini TTS n'a renvoyé aucun audio.");
   const bytes = new Uint8Array(Buffer.from(inline.data, "base64"));
   const mime: string = inline.mimeType ?? inline.mime_type ?? "";

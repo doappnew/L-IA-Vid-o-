@@ -42,7 +42,10 @@ delete process.env.GEMINI_TTS_MODEL;
 ok("clé en en-tête, jamais dans l'URL", seen.key === "cle-test" && !seen.url.includes("cle-test"));
 ok("sortie audio demandée", seen.body.generationConfig.responseModalities[0] === "AUDIO");
 ok("voix transmise", seen.body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName === "Kore");
-ok("texte exact transmis", seen.body.contents[0].parts[0].text.endsWith(TEXT));
+ok("texte envoyé = uniquement ce qui doit être dit", seen.body.contents[0].parts[0].text === TEXT);
+ok("style passé par speechMetadata.style", typeof seen.body.contents[0].parts[0].speechMetadata?.style === "string" && !/read|aloud|exactly/i.test(seen.body.contents[0].parts[0].speechMetadata.style));
+await synthesize(TEXT, "Kore", 1, { styleLevel: 2 });
+ok("dernier essai : texte seul, sans style", seen.body.contents[0].parts[0].text === TEXT && !seen.body.contents[0].parts[0].speechMetadata);
 ok("WAV valide, durée mesurée 2,5 s", Math.abs(r.durationSec - 2.5) < 0.001 && r.sampleRate === 24000);
 fs.mkdirSync("../out", { recursive: true }); fs.writeFileSync("../out/voix-test.wav", r.wav);
 const probe = Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", "../out/voix-test.wav"]).toString());
@@ -98,3 +101,31 @@ const old = StoryboardDoc.safeParse({ projectName: "P", language: "en", style: "
   scenes: [{ id: "s1", assetId: "11111111-1111-4111-8111-111111111111", durationSec: 5, title: "T", caption: "", narration: "", animation: "none", transition: "fade", highlight: null, features: [] }] });
 ok("ancien storyboard : sans voix, réglages par défaut", old.success && old.data.scenes[0].audio === null && old.data.voice.voice === DEFAULT_VOICE.voice);
 srv.close();
+
+// 6. Garde-fou : transcription comparée au texte, régénération (2 fois max), puis échec clair
+{
+  const { compareTranscript } = await import("../src/lib/transcribe");
+  const T = "Pick your domain and start your first course today.";
+  ok("transcription conforme acceptée", compareTranscript(T, "Pick your domain, and start your first course today!").ok);
+  const bad = compareTranscript(T, "Read the following text aloud, exactly as written. Do not add anything. " + T);
+  ok("consigne lue détectée", !bad.ok && bad.extra.includes("aloud"));
+  ok("petite erreur de transcription tolérée", compareTranscript(T, "Pick your domain and start your 1st course today.").ok);
+
+  const mem = { saved: [] as string[] };
+  const store2 = { async save(p: string) { mem.saved.push(p); }, async insertAsset() { return "00000000-0000-4000-8000-000000000001"; }, async removeOld() {} };
+  const levels: number[] = [];
+  const synth2 = async (_t: string, _v: string, _s: number, o: any) => { levels.push(o.styleLevel); return { wav: pcmToWav(new Uint8Array(24000 * 2 * 4), 24000), durationSec: 4, sampleRate: 24000 }; };
+  let verifyCalls = 0;
+  const verifyBadThenOk = async () => (++verifyCalls < 2 ? { ok: false, extra: ["read", "aloud"], heardWords: 14 } : { ok: true, extra: [], heardWords: 9 });
+  const base = { settings: DEFAULT_VOICE, language: "en", userId: "u", projectId: "p", model: "m", synth: synth2, pauseMs: 0, store: store2 };
+  const r1 = await generateVoices({ ...base, scenes: [{ id: "a", narration: T }], verify: verifyBadThenOk });
+  ok("voix défectueuse régénérée avec un style plus court", levels.join(",") === "0,1" && r1.audio.has("a") && r1.audio.get("a")!.verified === true);
+  ok("mots/s réels mesurés sur la transcription", r1.audio.get("a")!.wordsPerSec === Math.round(9 / 4 * 100) / 100);
+  levels.length = 0;
+  const r2 = await generateVoices({ ...base, scenes: [{ id: "b", narration: T }], verify: async () => ({ ok: false, extra: ["read", "aloud"], heardWords: 14 }) });
+  ok("3 essais maximum puis échec clair, rien d'enregistré", levels.join(",") === "0,1,2" && !r2.audio.size && /non conforme après 3 essais.*aloud/.test(r2.errors[0]));
+  const old = { ...r1.audio.get("a")!, defect: "consigne lue" };
+  levels.length = 0;
+  const r3 = await generateVoices({ ...base, scenes: [{ id: "a", narration: T, audio: old }, { id: "c", narration: T, audio: r1.audio.get("a")! }], verify: async () => ({ ok: true, extra: [], heardWords: 9 }) });
+  ok("voix marquée défectueuse régénérée, voix saine conservée", r3.audio.has("a") && !r3.audio.has("c") && !r3.audio.get("a")!.defect);
+}

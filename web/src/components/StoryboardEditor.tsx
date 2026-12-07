@@ -73,7 +73,7 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
     let changed = 0;
     const next = scenes.map((s) => {
       const a = audio[s.id];
-      if (!a || a.text !== s.narration.trim()) return s;
+      if (!a || a.defect || a.text !== s.narration.trim()) return s;
       changed++;
       return { ...s, durationSec: Math.min(30, Math.max(2, Math.round((a.durationSec + 0.5) * 10) / 10)) };
     });
@@ -84,6 +84,7 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
       : { ok: `${changed} scène(s) ajustée(s). Total ${tot} s sur ${target} s demandées. Pensez à enregistrer.` });
   } // "all" ou id de scène
   const [voiceMsg, setVoiceMsg] = useState<{ ok?: string; err?: string } | null>(null);
+  const defective = Object.values(audio).filter((a) => a?.defect).length;
   const issues = durationIssues(scenes.map((s) => ({ ...s, durationSec: Number(s.durationSec) || 0, audio: audio[s.id] })), target);
 
   async function generateVoice(sceneId?: string) {
@@ -230,8 +231,13 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
               Régénérer aussi les scènes qui ont déjà une voix</label>
             {!storyboard.validated && <p className="err">Validez le storyboard (bouton vert en bas) avant de générer la voix.</p>}
             <button className="btn" type="button" disabled={!tts.configured || !!voiceBusy || !!busy || !storyboard.validated || dirty} onClick={() => generateVoice()}>
-              {voiceBusy === "all" ? "Génération de la voix… (environ 10 s par scène)" : "🎙 Générer la voix"}
+              {voiceBusy === "all" ? "Génération de la voix… (environ 20 s par scène)" : "🎙 Générer la voix"}
             </button>
+            {defective > 0 && <>
+              <p className="err">⚠ {defective} voix défectueuse(s) (consigne lue à voix haute) : à régénérer.</p>
+              <button className="btn" type="button" disabled={!tts.configured || !!voiceBusy || !!busy || !storyboard.validated || dirty} onClick={() => generateVoice()}>
+                {voiceBusy === "all" ? "Régénération… (environ 20 s par scène)" : "↻ Régénérer toutes les voix défectueuses"}</button>
+            </>}
             {voiceMsg?.ok && <p className="okm" role="status">{voiceMsg.ok}</p>}
             {voiceMsg?.err && <p className="err" style={{ whiteSpace: "pre-line" }}>{voiceMsg.err}</p>}
             {issues.total && <p className="err">⚠ {issues.total}</p>}
@@ -348,6 +354,8 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
                       {urls[s.id] && <audio controls preload="none" src={urls[s.id]!} style={{ width: "100%", marginTop: 8 }} />}
                       <div className="mut">Durée réelle : {audio[s.id]!.durationSec.toFixed(1)} s · voix {audio[s.id]!.voice}
                         {audio[s.id]!.wordsPerSec ? ` · ${audio[s.id]!.wordsPerSec} mots/s` : ""}{audio[s.id]!.tempo && audio[s.id]!.tempo! > 1 ? ` · accélérée ×${audio[s.id]!.tempo}` : ""}</div>
+                      {audio[s.id]!.defect && <p className="err">⚠ À régénérer : {audio[s.id]!.defect}</p>}
+                      {audio[s.id]!.verified && <div className="mut">✓ Vérifiée par transcription : aucun mot en trop</div>}
                       {audio[s.id]!.text !== s.narration.trim() && <p className="err">Le texte a changé depuis la génération : régénérez cette scène.</p>}
                       {issues.perScene[i] && <p className="err">⚠ {issues.perScene[i]}</p>}
                       <details><summary className="mut" style={{ cursor: "pointer" }}>Sous-titres ({audio[s.id]!.subtitles.length})</summary>
