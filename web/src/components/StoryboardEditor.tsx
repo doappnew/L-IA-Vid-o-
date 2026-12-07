@@ -349,7 +349,7 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
 
                 <label>Côté du téléphone dans la vidéo</label>
                 <select value={s.layout} onChange={(e) => update(i, { layout: e.target.value as EditedSceneT["layout"] })}>
-                  <option value="auto">Automatique (alternance : {i % 2 === 0 ? "à droite" : "à gauche"})</option>
+                  <option value="auto">Automatique (toujours à droite)</option>
                   <option value="right">Téléphone à droite, titre à gauche</option>
                   <option value="left">Téléphone à gauche, titre à droite</option>
                   <option value="center">Téléphone au centre</option>

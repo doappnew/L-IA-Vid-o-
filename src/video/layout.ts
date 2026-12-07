@@ -46,7 +46,7 @@ export function safeScale(ox: number, oy: number, keep: Box | null, cap = MAX_ZO
   return Math.max(1, s);
 }
 
-/** Côté du téléphone : « auto » alterne (scènes impaires à droite, paires à gauche). */
+/** Côté du téléphone : « auto » = toujours à droite (titre à gauche), sur toutes les scènes. */
 export type LayoutChoice = "auto" | "left" | "right" | "center";
 export const phoneSide = (layout: LayoutChoice | undefined, index: number): Side =>
-  layout === "left" || layout === "right" || layout === "center" ? layout : index % 2 === 0 ? "right" : "left";
+  layout === "left" || layout === "right" || layout === "center" ? layout : "right";

@@ -24,7 +24,7 @@ ok("bouton pleine largeur en bas : pas de zoom", near(safeScale(0.52, 0.94, { x:
 // Alternance gauche / droite
 import { phoneSide } from "../../src/video/layout";
 import { StoryboardDoc, applyEdits, toRenderStoryboard } from "../src/lib/storyboard";
-ok("auto : scène 1 téléphone à droite, scène 2 à gauche, scène 3 à droite", phoneSide("auto", 0) === "right" && phoneSide("auto", 1) === "left" && phoneSide(undefined, 2) === "right");
+ok("auto : téléphone toujours à droite, sur toutes les scènes", [0, 1, 2, 3].every((i) => phoneSide("auto", i) === "right" && phoneSide(undefined, i) === "right"));
 ok("choix explicite respecté (dont center)", phoneSide("left", 0) === "left" && phoneSide("right", 1) === "right" && phoneSide("center", 0) === "center");
 const A = "11111111-1111-4111-8111-111111111111";
 const base = { projectName: "P", language: "en", style: "tech-moderne", targetDurationSec: 60, warnings: [], source: { agent: "scenariste", model: "m", generatedAt: "" } };
