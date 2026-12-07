@@ -167,7 +167,9 @@ try {
       const side = sideOf(q, i);
       const shot = async (props, s) => {
         const name = `scene-${String(i + 1).padStart(2, "0")}-${shape}-telephone-${s === "right" ? "droite" : "gauche"}.png`;
-        await renderStill({ composition: comp, serveUrl: bundled, inputProps: props, frame: f, output: path.join(dir, name), browserExecutable: process.env.CHROME_PATH || null });
+        // Composition recalculée avec ces props (Remotion garde sinon celles de la première sélection).
+        const c2 = props === inputProps ? comp : await selectComposition({ serveUrl: bundled, id: "DemoVideo", inputProps: props, browserExecutable: process.env.CHROME_PATH || null });
+        await renderStill({ composition: c2, serveUrl: bundled, inputProps: props, frame: f, output: path.join(dir, name), browserExecutable: process.env.CHROME_PATH || null });
         console.log(`Aperçu : ${name}`);
       };
       await shot(inputProps, side);
