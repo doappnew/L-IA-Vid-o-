@@ -23,7 +23,7 @@ export default function Home() {
             <li>{c.gemini ? "✓" : "✕"} Analyse et Scénariste IA (Gemini, {c.geminiModel}) {c.gemini ? "configurés" : ": GEMINI_API_KEY manquante côté serveur"}</li>
             <li>{c.geminiSecondKey ? "✓ Deuxième clé Gemini présente (relais en cas de limite)" : "– Deuxième clé Gemini absente (facultative)"}</li>
             <li>{c.gemini ? "✓" : "✕"} Voix off (Gemini TTS, {c.ttsModel}) {c.gemini ? "configurée" : ": GEMINI_API_KEY manquante côté serveur"}</li>
-            <li>✕ Montage et rendu vidéo : phases suivantes, pas encore disponibles</li>
+            <li>{c.github ? "✓" : "✕"} Rendu vidéo MP4 (GitHub Actions) {c.github ? "configuré" : ": GITHUB_TOKEN manquante côté serveur"}</li>
           </ul>
         </div>
       </main>

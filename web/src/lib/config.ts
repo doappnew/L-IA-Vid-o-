@@ -5,6 +5,7 @@ export function configStatus() {
     gemini: Boolean(process.env.GEMINI_API_KEY),
     geminiSecondKey: Boolean(process.env.GEMINI_API_KEY_2),
     geminiModel: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+    github: Boolean(process.env.GITHUB_TOKEN),
     ttsModel: process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts",
   };
 }

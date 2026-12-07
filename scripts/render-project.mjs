@@ -8,6 +8,7 @@ import fs from "node:fs";
 const URL_ = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const PROJECT = (process.env.PROJECT_ID || "").trim();
+const RENDER_ID = (process.env.RENDER_ID || "").trim(); // demande créée par le site (facultatif)
 if (!URL_ || !KEY) { console.error("Secrets manquants : SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY."); process.exit(1); }
 if (!/^[0-9a-f-]{36}$/i.test(PROJECT)) { console.error("ID de projet invalide."); process.exit(1); }
 
@@ -30,9 +31,19 @@ fs.rmSync(pub, { recursive: true, force: true }); fs.mkdirSync(pub, { recursive:
 const [project] = await rest(`projects?id=eq.${PROJECT}&select=*`);
 if (!project) { console.error("Projet introuvable."); process.exit(1); }
 const [sbRow] = await rest(`storyboards?project_id=eq.${PROJECT}&validated=eq.true&order=version.desc&limit=1&select=id,content`);
-if (!sbRow) { console.error("Aucun storyboard validé pour ce projet : validez-le dans le site."); process.exit(1); }
+if (!sbRow) {
+  if (RENDER_ID) await rest(`renders?id=eq.${RENDER_ID}&project_id=eq.${PROJECT}`, { method: "PATCH", body: JSON.stringify({ status: "failed", error: "Aucun storyboard validé." }) }).catch(() => {});
+  console.error("Aucun storyboard validé pour ce projet : validez-le dans le site."); process.exit(1);
+}
 
-const [render] = await rest("renders", { method: "POST", body: JSON.stringify({ project_id: PROJECT, user_id: project.user_id, storyboard_id: sbRow.id, status: "running", progress: 0 }) });
+let render;
+if (RENDER_ID) {
+  if (!/^[0-9a-f-]{36}$/i.test(RENDER_ID)) { console.error("ID de rendu invalide."); process.exit(1); }
+  [render] = await rest(`renders?id=eq.${RENDER_ID}&project_id=eq.${PROJECT}`, { method: "PATCH", body: JSON.stringify({ status: "running", progress: 0, storyboard_id: sbRow.id, error: null }) });
+  if (!render) { console.error("Demande de rendu introuvable pour ce projet."); process.exit(1); }
+} else {
+  [render] = await rest("renders", { method: "POST", body: JSON.stringify({ project_id: PROJECT, user_id: project.user_id, storyboard_id: sbRow.id, status: "running", progress: 0 }) });
+}
 const update = (fields) => rest(`renders?id=eq.${render.id}`, { method: "PATCH", body: JSON.stringify(fields) });
 
 try {

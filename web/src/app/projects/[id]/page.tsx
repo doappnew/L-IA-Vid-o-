@@ -8,6 +8,8 @@ import { MediaManager, type AssetRow } from "@/components/MediaManager";
 import { StoryboardEditor, type ScreenOption, type StoryboardRow } from "@/components/StoryboardEditor";
 import { BrandColors } from "@/components/BrandColors";
 import { ProjectDuration } from "@/components/ProjectDuration";
+import { RenderPanel } from "@/components/RenderPanel";
+import { githubConfigured } from "@/lib/github";
 import { backgroundCandidates } from "@/lib/background";
 import { Palette } from "@/lib/palette";
 import { DEFAULT_BRAND } from "@/lib/color";
@@ -76,6 +78,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         geminiConfigured={geminiConfigured()} imageCount={images.length}
         candidates={candidates} brandPrimary={p.brand_primary ?? DEFAULT_BRAND.primary}
         audioUrls={audioUrls} tts={{ configured: ttsConfigured(), model: ttsModel() }} />
+      <RenderPanel projectId={id} configured={githubConfigured()} validated={Boolean(storyboard?.validated)} />
     </main>
   );
 }
