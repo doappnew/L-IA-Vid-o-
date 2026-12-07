@@ -1,0 +1,29 @@
+import { createServerClient } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
+
+// Rafraîchit la session et protège les pages privées.
+export async function proxy(req: NextRequest) {
+  let res = NextResponse.next({ request: req });
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    {
+      cookies: {
+        getAll: () => req.cookies.getAll(),
+        setAll: (list) => {
+          list.forEach(({ name, value }) => req.cookies.set(name, value));
+          res = NextResponse.next({ request: req });
+          list.forEach(({ name, value, options }) => res.cookies.set(name, value, options));
+        },
+      },
+    },
+  );
+  const { data } = await supabase.auth.getUser();
+  const path = req.nextUrl.pathname;
+  const isPrivate = path.startsWith("/dashboard") || path.startsWith("/projects");
+  if (!data.user && isPrivate) return NextResponse.redirect(new URL("/login", req.url));
+  if (data.user && path === "/login") return NextResponse.redirect(new URL("/dashboard", req.url));
+  return res;
+}
+
+export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"] };

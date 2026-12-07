@@ -1,0 +1,19 @@
+{
+  "projectName": "Test DemoStudio",
+  "language": "fr",
+  "style": "tech-moderne",
+  "brand": { "primary": "#6C5CE7", "secondary": "#0B0F1A" },
+  "targetDurationSec": 12,
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "sequences": [
+    { "id": "s1", "durationSec": 4, "media": { "type": "image", "src": "samples/ecran1.png" },
+      "title": "Bienvenue", "caption": "Un accueil simple et clair", "animation": "zoom-in", "transition": "fade" },
+    { "id": "s2", "durationSec": 4, "media": { "type": "image", "src": "samples/ecran2.png" },
+      "title": "Vos cours", "caption": "Tout au même endroit", "animation": "pan-up", "transition": "slide" },
+    { "id": "s3", "durationSec": 4, "media": { "type": "image", "src": "samples/ecran3.png" },
+      "title": "Votre progression", "caption": "Suivez vos résultats", "animation": "none", "transition": "fade",
+      "highlight": { "x": 0.14, "y": 0.88, "w": 0.72, "h": 0.07 } }
+  ]
+}
