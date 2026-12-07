@@ -1,9 +1,11 @@
 import React from "react";
 
 // Cadre de smartphone : l'interface réelle est affichée telle quelle, jamais redessinée.
-export const PhoneFrame: React.FC<{ children: React.ReactNode; height: number }> = ({
+// `shadow` vient de frameStyle() : ombre + contour adaptés à la luminosité du fond.
+export const PhoneFrame: React.FC<{ children: React.ReactNode; height: number; shadow?: string }> = ({
   children,
   height,
+  shadow = "0 40px 120px rgba(0,0,0,.55)",
 }) => {
   const width = height * 0.49;
   return (
@@ -14,7 +16,7 @@ export const PhoneFrame: React.FC<{ children: React.ReactNode; height: number }>
         borderRadius: height * 0.07,
         background: "#05070d",
         padding: height * 0.012,
-        boxShadow: "0 40px 120px rgba(0,0,0,.55), inset 0 0 0 3px #2a2f3d",
+        boxShadow: `${shadow}, inset 0 0 0 3px #2a2f3d`,
         position: "relative",
       }}
     >

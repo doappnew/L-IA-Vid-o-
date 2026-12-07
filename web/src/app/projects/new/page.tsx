@@ -12,12 +12,15 @@ const Form = z.object({
   duration_sec: z.union([z.literal(30), z.literal(60), z.literal(90)]),
   language: z.enum(["fr", "en", "es", "pt", "ar"]),
   style: z.enum(["corporate-premium", "tech-moderne", "minimaliste", "elegant-international", "publicite", "tutoriel"]),
+  brand_primary: z.string().regex(/^#[0-9a-f]{6}$/i, "Couleur de marque invalide").nullable(),
+  brand_secondary: z.string().regex(/^#[0-9a-f]{6}$/i, "Couleur de marque invalide").nullable(),
 });
 
 export default function NewProject() {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [brand, setBrand] = useState(false);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -27,6 +30,8 @@ export default function NewProject() {
       name: f.get("name"), description: f.get("description"), objective: f.get("objective"),
       prompt: f.get("prompt"), duration_sec: Number(f.get("duration_sec")),
       language: f.get("language"), style: f.get("style"),
+      brand_primary: brand ? String(f.get("brand_primary")).toLowerCase() : null,
+      brand_secondary: brand && f.get("use_secondary") ? String(f.get("brand_secondary")).toLowerCase() : null,
     });
     if (!parsed.success) { setError(parsed.error.issues[0].message); return; }
     setBusy(true);
@@ -62,6 +67,15 @@ export default function NewProject() {
           <option value="minimaliste">Minimaliste</option><option value="elegant-international">Élégant et international</option>
           <option value="publicite">Publicité commerciale</option><option value="tutoriel">Tutoriel pédagogique</option>
         </select>
+        <label className="check"><input type="checkbox" checked={brand} onChange={(e) => setBrand(e.target.checked)} />
+          J'ai des couleurs de marque (prioritaires pour le fond de la vidéo)</label>
+        {brand && (
+          <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
+            <span>Principale <input type="color" name="brand_primary" defaultValue="#6c5ce7" style={{ width: 52, height: 44, padding: 2, verticalAlign: "middle" }} /></span>
+            <label className="check"><input type="checkbox" name="use_secondary" /> Secondaire</label>
+            <input type="color" name="brand_secondary" defaultValue="#0b0f1a" aria-label="Couleur secondaire" style={{ width: 52, height: 44, padding: 2 }} />
+          </div>
+        )}
         <button className="btn" disabled={busy}>{busy ? "Création…" : "Créer le projet"}</button>
         {error && <p className="err">{error}</p>}
       </form>

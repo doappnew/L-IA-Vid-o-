@@ -6,7 +6,8 @@
   "scripts": {
     "studio": "remotion studio src/video/index.ts",
     "render:test": "node scripts/render-test.mjs",
-    "check": "node scripts/check-video.mjs"
+    "check": "node scripts/check-video.mjs",
+    "render:fonds": "web/node_modules/.bin/tsx scripts/render-backgrounds.mts"
   },
   "dependencies": {
     "@remotion/bundler": "^4.0.548",

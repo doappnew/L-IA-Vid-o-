@@ -1,5 +1,8 @@
 import { z } from "zod";
 import type { ScreenAnalysisT } from "./analysis";
+import type { PaletteT } from "./palette";
+import { Background, LEGACY_BACKGROUND, sanitizeBackground } from "./background";
+import type { BackgroundT } from "./color";
 
 // Storyboard modifiable enregistré dans la table `storyboards` (colonne content).
 // Chaque scène pointe vers une capture importée (assetId) et, en option,
@@ -40,6 +43,8 @@ export const StoryboardDoc = z.object({
   language: z.string(),
   style: z.enum(STYLES),
   targetDurationSec: z.number().positive(),
+  // Fond de la vidéo. Les storyboards créés avant cette option reçoivent l'ancien fond.
+  background: Background.default(LEGACY_BACKGROUND),
   scenes: z.array(Scene).min(1, "Le storyboard doit contenir au moins une scène.").max(MAX_SCENES),
   warnings: z.array(z.string()),
   source: z.object({ agent: z.literal("scenariste"), model: z.string(), generatedAt: z.string() }),
@@ -56,7 +61,7 @@ export const totalDuration = (scenes: { durationSec: number }[]) =>
   Math.round(scenes.reduce((s, q) => s + q.durationSec, 0) * 10) / 10;
 
 /** Écran utilisable par le Scénariste : une capture importée et analysée. */
-export type Screen = { assetId: string; storagePath: string; filename: string; analysis: ScreenAnalysisT };
+export type Screen = { assetId: string; storagePath: string; filename: string; analysis: ScreenAnalysisT; palette?: PaletteT | null };
 
 /** Zone de mise en évidence reconstruite depuis l'analyse (jamais depuis le texte de l'IA ou du navigateur). */
 export function highlightFrom(screen: Screen, elementIndex: number | null | undefined) {
@@ -87,6 +92,7 @@ export function toRenderStoryboard(doc: StoryboardDocT, screens: Screen[], brand
     language: doc.language,
     style: doc.style,
     brand: brand ?? { primary: "#6C5CE7", secondary: "#0B0F1A" },
+    background: doc.background,
     targetDurationSec: doc.targetDurationSec,
     fps: 30, width: 1920, height: 1080,
     sequences: doc.scenes.map((s) => ({
@@ -122,7 +128,7 @@ export const EditedScene = z.object({
 export type EditedSceneT = z.infer<typeof EditedScene>;
 
 /** Applique les modifications de l'utilisateur à un storyboard existant, avec les mêmes garde-fous. */
-export function applyEdits(prev: StoryboardDocT, edited: EditedSceneT[], screens: Screen[]): StoryboardDocT {
+export function applyEdits(prev: StoryboardDocT, edited: EditedSceneT[], screens: Screen[], background?: unknown): { doc: StoryboardDocT; notes: string[] } {
   const byId = new Map(screens.map((s) => [s.assetId, s]));
   const scenes: SceneT[] = edited.map((e, i) => {
     const screen = byId.get(e.assetId);
@@ -136,7 +142,9 @@ export function applyEdits(prev: StoryboardDocT, edited: EditedSceneT[], screens
       animation: e.animation, transition: e.transition, highlight: hl, features: kept,
     };
   });
-  const r = StoryboardDoc.safeParse({ ...prev, scenes });
+  let bg: BackgroundT = prev.background, notes: string[] = [];
+  if (background !== undefined) ({ background: bg, notes } = sanitizeBackground(background));
+  const r = StoryboardDoc.safeParse({ ...prev, background: bg, scenes });
   if (!r.success) throw new Error(r.error.issues.map((i) => i.message).join(" "));
-  return r.data;
+  return { doc: r.data, notes };
 }

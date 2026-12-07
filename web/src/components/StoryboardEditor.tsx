@@ -2,6 +2,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { StoryboardDocT, EditedSceneT } from "@/lib/storyboard";
+import type { BackgroundT } from "@/lib/color";
+import { BackgroundPicker, withReadableText, type CandidateView } from "./BackgroundPicker";
 
 export type ScreenOption = {
   assetId: string; name: string; filename: string; thumbUrl: string | null;
@@ -19,14 +21,38 @@ const toEdit = (c: StoryboardDocT): EditedSceneT[] => c.scenes.map((s) => ({
   elementIndex: s.highlight?.elementIndex ?? null, features: s.features,
 }));
 
-export function StoryboardEditor({ projectId, target, storyboard, screens, geminiConfigured, imageCount }: {
+export function StoryboardEditor({ projectId, target, storyboard, screens, geminiConfigured, imageCount, candidates, brandPrimary }: {
   projectId: string; target: number; storyboard: StoryboardRow | null; screens: ScreenOption[];
-  geminiConfigured: boolean; imageCount: number;
+  geminiConfigured: boolean; imageCount: number; candidates: CandidateView[]; brandPrimary: string;
 }) {
   const router = useRouter();
   const [scenes, setScenes] = useState<EditedSceneT[]>(storyboard ? toEdit(storyboard.content) : []);
   const [dirty, setDirty] = useState(false);
-  const [busy, setBusy] = useState<"" | "gen" | "save">("");
+  const [busy, setBusy] = useState<"" | "gen" | "save" | "bg">("");
+  const [bg, setBg] = useState<BackgroundT | null>(storyboard?.content.background ?? null);
+  const [bgError, setBgError] = useState<string | null>(null);
+  const [cands, setCands] = useState<CandidateView[]>(candidates);
+
+  // Chaque réglage du fond est appliqué tout de suite à l'aperçu, avec un texte toujours lisible.
+  const changeBg = (next: BackgroundT) => {
+    const r = withReadableText(next);
+    setBg(r.bg); setBgError(r.error); setDirty(true);
+  };
+
+  async function regenerateBg() {
+    if (!storyboard) return;
+    if (dirty && !confirm("Le nouveau fond sera enregistré tout de suite. Vos autres modifications non enregistrées restent à enregistrer ensuite. Continuer ?")) return;
+    setBusy("bg"); setMsg(null);
+    const r = await fetch(`/api/projects/${projectId}/background`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ storyboardId: storyboard.id }),
+    });
+    const j = await r.json().catch(() => ({}));
+    setBusy("");
+    if (!r.ok) { setMsg({ type: "err", text: j.error ?? "Échec du Directeur artistique." }); return; }
+    setBg(j.background); setBgError(null);
+    if (Array.isArray(j.candidates)) setCands(j.candidates);
+    setMsg({ type: "ok", text: ["Nouveau fond enregistré.", ...(j.notes ?? [])].join("\n") });
+  }
   const [msg, setMsg] = useState<{ type: "err" | "ok"; text: string } | null>(null);
   const byId = new Map(screens.map((s) => [s.assetId, s]));
   const total = Math.round(scenes.reduce((s, q) => s + (Number(q.durationSec) || 0), 0) * 10) / 10;
@@ -66,13 +92,14 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
     setBusy("save"); setMsg(null);
     const r = await fetch(`/api/projects/${projectId}/storyboard`, {
       method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ storyboardId: storyboard.id, scenes: scenes.map((s) => ({ ...s, durationSec: Number(s.durationSec) })), validate }),
+      body: JSON.stringify({ storyboardId: storyboard.id, scenes: scenes.map((s) => ({ ...s, durationSec: Number(s.durationSec) })), background: bg ?? undefined, validate }),
     });
     const j = await r.json().catch(() => ({}));
     setBusy("");
     if (!r.ok) { setMsg({ type: "err", text: j.error ?? "Enregistrement impossible." }); return; }
     setDirty(false);
-    setMsg({ type: "ok", text: validate ? "Storyboard enregistré et validé." : "Modifications enregistrées." });
+    if (j.background) setBg(j.background); // version corrigée par le serveur (ex. couleur du texte)
+    setMsg({ type: "ok", text: [validate ? "Storyboard enregistré et validé." : "Modifications enregistrées.", ...(j.notes ?? [])].join("\n") });
     router.refresh();
   }
 
@@ -98,6 +125,14 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
             <span className="badge">{storyboard.validated && !dirty ? "Validé" : dirty ? "Non enregistré" : "Brouillon"}</span>
           </div>
           <p className={total > target ? "err" : "mut"}>Durée totale : {total} s / {target} s demandées</p>
+
+          {bg && (
+            <BackgroundPicker bg={bg} candidates={cands} brandPrimary={brandPrimary}
+              thumbUrl={byId.get(scenes[0]?.assetId ?? "")?.thumbUrl ?? screens[0]?.thumbUrl ?? null}
+              sampleTitle={scenes[0]?.title || "Titre de la scène"}
+              onChange={changeBg} onRegenerate={regenerateBg} regenBusy={busy === "bg"}
+              canRegenerate={geminiConfigured && !busy} error={bgError} />
+          )}
 
           {storyboard.content.warnings.length > 0 && (
             <details className="card warn">
@@ -184,10 +219,10 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
           })}
 
           <button className="btn ghost" style={{ width: "100%", padding: 14 }} disabled={!!busy || scenes.length >= 30} onClick={add}>+ Ajouter une scène</button>
-          <button className="btn" disabled={!!busy || !dirty} onClick={() => save(false)}>
+          <button className="btn" disabled={!!busy || !dirty || !!bgError} onClick={() => save(false)}>
             {busy === "save" ? "Enregistrement…" : "Enregistrer les modifications"}
           </button>
-          <button className="btn" style={{ background: "var(--ok)" }} disabled={!!busy || total > target} onClick={() => save(true)}>
+          <button className="btn" style={{ background: "var(--ok)" }} disabled={!!busy || total > target || !!bgError} onClick={() => save(true)}>
             Valider le storyboard
           </button>
         </>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HEX_RE, MIN_CONTRAST, minContrast, legacyBackground, type BackgroundT } from "./color";
 
 // Source unique de vérité : les agents IA produisent ce JSON,
 // l'utilisateur le modifie, Remotion le rend.
@@ -25,6 +26,24 @@ export const Sequence = z.object({
   highlight: Highlight.optional(),
 });
 
+const Hex = z.string().regex(HEX_RE, "Couleur invalide : format #RRGGBB attendu.");
+
+// Fond de la vidéo (indépendant du thème du site). Absent = ancien fond.
+export const Background = z.object({
+  mode: z.enum(["solid", "gradient", "radial"]),
+  colors: z.array(Hex).min(1).max(3),
+  angle: z.number().min(0).max(360).default(135),
+  textColor: Hex,
+  rationale: z.string().max(300).default(""),
+}).superRefine((bg, ctx) => {
+  if (!bg.colors.every((c) => HEX_RE.test(c)) || !HEX_RE.test(bg.textColor)) return; // déjà signalé par la forme
+  if (bg.mode !== "solid" && bg.colors.length < 2)
+    ctx.addIssue({ code: "custom", message: "Un dégradé demande au moins 2 couleurs." });
+  const c = minContrast(bg.textColor, bg.colors);
+  if (c < MIN_CONTRAST)
+    ctx.addIssue({ code: "custom", message: `Contraste du texte insuffisant (${c.toFixed(2)}:1 < ${MIN_CONTRAST}:1).` });
+});
+
 export const Style = z.enum([
   "corporate-premium",
   "tech-moderne",
@@ -42,6 +61,7 @@ export const Storyboard = z
     brand: z
       .object({ primary: z.string(), secondary: z.string(), logo: z.string().optional() })
       .default({ primary: "#6C5CE7", secondary: "#0B0F1A" }),
+    background: Background.optional(),
     targetDurationSec: z.number().positive().default(60),
     fps: z.number().default(30),
     width: z.number().default(1920),
@@ -62,3 +82,6 @@ export type StoryboardT = z.infer<typeof Storyboard>;
 export type SequenceT = z.infer<typeof Sequence>;
 export const totalSeconds = (sb: StoryboardT) =>
   sb.sequences.reduce((s, q) => s + q.durationSec, 0);
+
+/** Fond effectif : celui du storyboard, sinon l'ancien fond calculé depuis la marque. */
+export const backgroundOf = (sb: StoryboardT): BackgroundT => sb.background ?? legacyBackground(sb.brand);

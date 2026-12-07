@@ -43,7 +43,7 @@ ok("la consigne contient les écrans et la demande", prompt.includes("Mes cours"
 ok("la consigne ne contient pas la clé", !prompt.includes("cle-test"));
 
 // 3. Réponse avec inventions
-reply = { warnings: ["Aucun écran de paiement fourni."], scenes: [
+reply = { background: { candidate: 1, rationale: "r" }, warnings: ["Aucun écran de paiement fourni."], scenes: [
   scene({ screenNumber: 1, highlightElement: 0, features: ["Démarrage rapide", "Paiement en ligne"], durationSec: 6 }),
   scene({ screenNumber: 7, title: "Écran inventé" }),
   scene({ screenNumber: 2, highlightElement: 5, features: ["recherche"] }),
@@ -59,12 +59,12 @@ ok("élément inexistant -> pas de mise en évidence", sb.scenes[1].highlight ==
 ok("remarque de l'IA conservée", sb.warnings.includes("Aucun écran de paiement fourni."));
 
 // 4. Durée trop longue
-reply = { warnings: [], scenes: [1, 2, 1, 2, 1].map((n) => scene({ screenNumber: n, durationSec: 12 })) };
+reply = { background: { candidate: 1, rationale: "r" }, warnings: [], scenes: [1, 2, 1, 2, 1].map((n) => scene({ screenNumber: n, durationSec: 12 })) };
 const long = await writeStoryboard(brief, screens);
 ok("durée ramenée sous 30 s", long.scenes.reduce((s, q) => s + q.durationSec, 0) <= 30);
 
 // 5. Réponse vide ou mal formée
-reply = { warnings: [], scenes: [scene({ screenNumber: 9 })] };
+reply = { background: { candidate: 1, rationale: "r" }, warnings: [], scenes: [scene({ screenNumber: 9 })] };
 try { await writeStoryboard(brief, screens); ok("aucune scène valide -> erreur", false); } catch { ok("aucune scène valide -> erreur", true); }
 reply = { scenes: "n'importe quoi" };
 try { await writeStoryboard(brief, screens); ok("réponse mal formée rejetée", false); } catch { ok("réponse mal formée rejetée", true); }
@@ -72,7 +72,7 @@ try { await writeStoryboard(brief, screens); ok("réponse mal formée rejetée",
 // 6. Modifications de l'utilisateur
 const edit = (o: object) => ({ id: "s1", assetId: A2, durationSec: 5, title: "Mes cours", caption: "", narration: "",
   animation: "none" as const, transition: "fade" as const, elementIndex: 1, features: ["Recherche", "Inventée"], ...o });
-const ed = applyEdits(sb, [edit({})], screens);
+const ed = applyEdits(sb, [edit({})], screens).doc;
 ok("modif : zone recalculée depuis l'analyse", ed.scenes[0].highlight?.label === "Rechercher" && ed.scenes[0].highlight?.y === 0.1);
 ok("modif : fonctionnalité inconnue retirée", ed.scenes[0].features.join() === "Recherche");
 const fails = (o: object) => { try { applyEdits(sb, [edit(o)], screens); return false; } catch { return true; } };

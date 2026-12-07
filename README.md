@@ -69,3 +69,29 @@ Variables : `NODE_VERSION=22`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE
 
 ## Reste à faire
 Phase 5 : voix off (ElevenLabs) et sous-titres synchronisés. Puis phases 6 à 8.
+
+---
+# Fond adaptatif des vidéos (réalisé)
+Le fond de chaque **vidéo** est propre à cette vidéo. Il est indépendant du thème du site.
+
+## Format (`background` dans le storyboard)
+`mode` (`solid` | `gradient` | `radial`), `colors` (1 à 3 couleurs #rrggbb), `angle` (dégradé), `textColor`, `rationale` (une phrase).
+Absent = ancien fond (calculé depuis la marque) : les anciens storyboards restent valides.
+Schémas : `web/src/lib/background.ts` (site) et `src/schemas/storyboard.ts` (moteur). Outils de couleur communs : `src/schemas/color.ts`, copié à l'identique dans `web/src/lib/color.ts` (vérifié par test).
+
+## Choix du fond, en deux temps
+1. **Palette réelle** (`web/src/lib/palette.ts`, bibliothèque sharp) : chaque capture est réduite, ses pixels sont comptés et regroupés. On obtient les couleurs dominantes (avec leur part) et la luminosité moyenne. La palette est extraite pendant l'analyse IA, ou à la demande, puis stockée dans `assets.palette`.
+2. **Candidats** (`backgroundCandidates`) dérivés uniquement de ces palettes et des couleurs de marque (`projects.brand_primary` / `brand_secondary`, facultatives) : version claire, nuit ou vive de chaque couleur d'accent, neutres tirés de la couleur dominante, et l'ancien fond. Le Scénariste / Directeur artistique (Gemini) en désigne un **par son numéro** et explique son choix. Si des couleurs de marque existent, un candidat « marque » est imposé.
+
+## Garde-fous (serveur, à chaque enregistrement)
+- Couleurs hex `#rrggbb` uniquement, de 1 à 3.
+- Contraste WCAG ≥ 4.5:1 entre `textColor` et **chaque** couleur du fond. Sinon le texte est corrigé (blanc ou presque noir). Si aucun des deux ne convient (ex. dégradé blanc → noir), le fond est refusé avec un message.
+- Les candidats trop proches de la couleur des écrans sont écartés, et un avertissement s'affiche si l'utilisateur en choisit un.
+- Le cadre du téléphone s'adapte au fond (`frameStyle`) : ombre et contour foncé discret sur fond clair, liseré clair sur fond sombre. La barre d'accent garde la couleur de marque si elle se voit (≥ 3:1), sinon elle prend la couleur du texte.
+
+## Interface
+Dans l'éditeur de storyboard : aperçu immédiat (fond, titre, téléphone), pastilles des fonds proposés, choix libre (type, couleurs, angle ; couleur du texte recalculée), bouton « Regénérer le fond » (`POST /api/projects/[id]/background`). Les couleurs de marque se règlent sur la page projet ou à la création.
+
+## Vérifications
+- `cd web && npm test` : contraste, palettes d'images de test (claire, sombre, rouge en JPEG), rejet des couleurs invalides, priorité de la marque, rétrocompatibilité.
+- `npm run render:fonds` (à la racine, après `npm install` et `cd web && npm install`) : rend 3 vidéos (fond clair, sombre, coloré). Le contraste du texte est ensuite mesuré sur les pixels des images produites. Résultats dans `out/`.

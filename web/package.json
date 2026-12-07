@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "tsx tests/agent.test.mts && tsx tests/scenarist.test.mts"
+    "test": "tsx tests/agent.test.mts && tsx tests/scenarist.test.mts && tsx tests/background.test.mts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -17,6 +17,7 @@
     "next": "^16.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "sharp": "^0.35.6",
     "typescript": "^7.0.2",
     "zod": "^4.6.7"
   },

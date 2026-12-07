@@ -5,11 +5,21 @@ import {
   StoryboardDoc, filterFeatures, highlightFrom, totalDuration,
   type Screen, type SceneT, type StoryboardDocT,
 } from "./storyboard";
+import { pickCandidate, LEGACY_BACKGROUND, type Candidate } from "./background";
+import type { BackgroundT } from "./color";
 
 export type ProjectBrief = {
   name: string; description: string; objective: string; prompt: string;
   duration_sec: number; language: string; style: string;
+  brand_primary?: string | null; brand_secondary?: string | null;
 };
+
+const BG_CHOICE_SCHEMA = {
+  type: "object",
+  properties: { candidate: { type: "integer" }, rationale: { type: "string" } },
+  required: ["candidate", "rationale"],
+} as const;
+const BgChoice = z.object({ candidate: z.number().int(), rationale: z.string() });
 
 const LANG: Record<string, string> = { fr: "français", en: "anglais", es: "espagnol", pt: "portugais", ar: "arabe" };
 
@@ -37,8 +47,9 @@ export const RAW_SCHEMA = {
       },
     },
     warnings: { type: "array", items: { type: "string" } },
+    background: BG_CHOICE_SCHEMA,
   },
-  required: ["scenes", "warnings"],
+  required: ["scenes", "warnings", "background"],
 } as const;
 
 const RawScene = z.object({
@@ -52,8 +63,10 @@ const RawScene = z.object({
   highlightElement: z.number().int(),
   features: z.array(z.string()),
 });
-export const RawStoryboard = z.object({ scenes: z.array(RawScene), warnings: z.array(z.string()) });
+export const RawStoryboard = z.object({ scenes: z.array(RawScene), warnings: z.array(z.string()), background: BgChoice });
 export type RawStoryboardT = z.infer<typeof RawStoryboard>;
+
+const ART_RULES = `Ne propose jamais de couleur hors de la liste : seul le numéro du candidat compte.`;
 
 export const SYSTEM = `Tu es l'Agent Scénariste de DemoStudio AI. Tu écris le storyboard d'une vidéo de démonstration d'application.
 Tu reçois : la fiche du projet, la demande de l'utilisateur, et l'analyse de chaque capture d'écran (numérotées).
@@ -67,9 +80,18 @@ Règles strictes :
 - Durée de chaque scène entre ${MIN_SCENE} et ${MAX_SCENE} secondes ; total inférieur ou égal à la durée demandée.
 - Narration : phrases naturelles, environ 2,5 mots par seconde de scène, dans la langue demandée.
 - Titre : 80 caractères maximum. Sous-titre (caption) : 160 caractères maximum.
-- Ordre logique : présentation, parcours principal, conclusion sur l'objectif.`;
+- Ordre logique : présentation, parcours principal, conclusion sur l'objectif.
+Tu es aussi Directeur artistique : choisis le fond de la vidéo ("background.candidate") parmi les candidats numérotés fournis,
+tous dérivés des couleurs réelles des captures ou de la marque. Tiens compte du style demandé, du thème de l'application
+et de l'ambiance des captures. Si des candidats de source "marque" existent, choisis-en un obligatoirement.
+"background.rationale" : une phrase qui explique ce choix, dans la langue demandée.
+${ART_RULES}`;
 
-export function buildPrompt(p: ProjectBrief, screens: Screen[]) {
+const describeCandidates = (cands: Candidate[]) => JSON.stringify(cands.map((c, i) => ({
+  number: i + 1, label: c.label, source: c.source, mode: c.mode, colors: c.colors, ambiance: c.light ? "clair" : "sombre",
+})), null, 1);
+
+export function buildPrompt(p: ProjectBrief, screens: Screen[], cands: Candidate[] = []) {
   const data = screens.map((s, i) => ({
     screenNumber: i + 1,
     name: s.analysis.screenName,
@@ -87,8 +109,11 @@ export function buildPrompt(p: ProjectBrief, screens: Screen[]) {
     `Durée demandée : ${p.duration_sec} secondes maximum.`,
     `Langue des textes et de la narration : ${LANG[p.language] ?? p.language}.`,
     `Style visuel : ${p.style}.`,
+    `Couleurs de marque : ${p.brand_primary ? [p.brand_primary, p.brand_secondary].filter(Boolean).join(", ") : "(non fournies)"}.`,
     `Écrans disponibles (analyse) :`,
     JSON.stringify(data, null, 1),
+    `Fonds candidats (choisis-en un par son numéro) :`,
+    describeCandidates(cands),
   ].join("\n");
 }
 
@@ -99,8 +124,11 @@ const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd
  * Transforme la réponse brute de l'IA en storyboard sûr :
  * écrans et éléments vérifiés, fonctionnalités inconnues retirées, durée ajustée.
  */
-export function buildStoryboard(raw: RawStoryboardT, screens: Screen[], p: ProjectBrief, model: string): StoryboardDocT {
+export function buildStoryboard(raw: RawStoryboardT, screens: Screen[], p: ProjectBrief, model: string, cands: Candidate[] = []): StoryboardDocT {
   const warnings = raw.warnings.map((w) => w.trim()).filter(Boolean);
+  const background: BackgroundT = cands.length
+    ? pickCandidate(cands, raw.background.candidate, raw.background.rationale.trim(), warnings)
+    : LEGACY_BACKGROUND;
   let scenes: SceneT[] = [];
 
   raw.scenes.forEach((r, i) => {
@@ -152,6 +180,7 @@ export function buildStoryboard(raw: RawStoryboardT, screens: Screen[], p: Proje
     language: p.language,
     style: (STYLES as readonly string[]).includes(p.style) ? p.style : "tech-moderne",
     targetDurationSec: target,
+    background,
     scenes,
     warnings,
     source: { agent: "scenariste", model, generatedAt: new Date().toISOString() },
@@ -159,10 +188,31 @@ export function buildStoryboard(raw: RawStoryboardT, screens: Screen[], p: Proje
 }
 
 /** Appelle Gemini (côté serveur) puis applique tous les contrôles. */
-export async function writeStoryboard(p: ProjectBrief, screens: Screen[]): Promise<StoryboardDocT> {
+export async function writeStoryboard(p: ProjectBrief, screens: Screen[], cands: Candidate[] = []): Promise<StoryboardDocT> {
   if (!screens.length) throw new Error("Aucun écran analysé : lancez d'abord l'analyse des captures.");
-  const out = await geminiJSON({ system: SYSTEM, schema: RAW_SCHEMA, parts: [{ text: buildPrompt(p, screens) }], temperature: 0.4 });
+  const out = await geminiJSON({ system: SYSTEM, schema: RAW_SCHEMA, parts: [{ text: buildPrompt(p, screens, cands) }], temperature: 0.4 });
   const raw = RawStoryboard.safeParse(out);
   if (!raw.success) throw new Error("Réponse du Scénariste mal formée, réessayez.");
-  return buildStoryboard(raw.data, screens, p, geminiModel());
+  return buildStoryboard(raw.data, screens, p, geminiModel(), cands);
+}
+
+const ART_SYSTEM = `Tu es le Directeur artistique de DemoStudio AI. Tu choisis le fond d'une vidéo de démonstration
+parmi des candidats numérotés, tous dérivés des couleurs réelles des captures d'écran ou de la marque.
+Tiens compte du style demandé, du thème de l'application, de l'ambiance des captures et de la lisibilité.
+Si des candidats de source "marque" existent, choisis-en un obligatoirement.
+"rationale" : une phrase qui explique ce choix, dans la langue demandée. ${ART_RULES}`;
+
+/** « Regénérer le fond » : nouveau choix parmi les candidats (le fond actuel en est retiré). */
+export async function chooseBackground(p: ProjectBrief, screens: Screen[], cands: Candidate[]): Promise<{ background: BackgroundT; warnings: string[] }> {
+  if (!cands.length) throw new Error("Aucun autre fond candidat disponible.");
+  const text = [
+    `Projet : ${p.name}. Description : ${p.description || "(aucune)"}. Objectif : ${p.objective || "(non précisé)"}.`,
+    `Demande : ${p.prompt || "(aucune)"}. Style : ${p.style}. Langue : ${LANG[p.language] ?? p.language}.`,
+    `Écrans : ${JSON.stringify(screens.map((s) => ({ name: s.analysis.screenName, summary: s.analysis.summary })))}`,
+    `Fonds candidats :`, describeCandidates(cands),
+  ].join("\n");
+  const out = BgChoice.safeParse(await geminiJSON({ system: ART_SYSTEM, schema: BG_CHOICE_SCHEMA, parts: [{ text }], temperature: 0.7 }));
+  if (!out.success) throw new Error("Réponse du Directeur artistique mal formée, réessayez.");
+  const warnings: string[] = [];
+  return { background: pickCandidate(cands, out.data.candidate, out.data.rationale.trim(), warnings), warnings };
 }

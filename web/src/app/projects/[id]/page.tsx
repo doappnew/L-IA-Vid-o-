@@ -6,6 +6,10 @@ import { ScreenAnalysis } from "@/lib/analysis";
 import { StoryboardDoc } from "@/lib/storyboard";
 import { MediaManager, type AssetRow } from "@/components/MediaManager";
 import { StoryboardEditor, type ScreenOption, type StoryboardRow } from "@/components/StoryboardEditor";
+import { BrandColors } from "@/components/BrandColors";
+import { backgroundCandidates } from "@/lib/background";
+import { Palette } from "@/lib/palette";
+import { DEFAULT_BRAND } from "@/lib/color";
 
 export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -13,7 +17,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
   const { data: p } = await sb.from("projects").select("*").eq("id", id).maybeSingle();
   if (!p) notFound();
   const { data: assets } = await sb.from("assets")
-    .select("id,kind,filename,storage_path,size_bytes,position,analysis").eq("project_id", id).order("position");
+    .select("id,kind,filename,storage_path,size_bytes,position,analysis,palette").eq("project_id", id).order("position");
   const { data: sbRow } = await sb.from("storyboards").select("id,version,validated,content")
     .eq("project_id", id).order("version", { ascending: false }).limit(1).maybeSingle();
 
@@ -33,6 +37,14 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
     features: analysis.features,
   }));
 
+  // Fonds candidats calculés à partir des palettes déjà extraites (aucun téléchargement ici).
+  const palettesOf = (kind: string) => (assets ?? []).filter((a) => a.kind === kind)
+    .flatMap((a) => { const r = Palette.safeParse(a.palette); return r.success ? [r.data] : []; });
+  const candidates = backgroundCandidates({
+    screens: palettesOf("image"), logos: palettesOf("logo"),
+    brand: { primary: p.brand_primary, secondary: p.brand_secondary },
+  });
+
   const parsedSb = sbRow ? StoryboardDoc.safeParse(sbRow.content) : null;
   const storyboard: StoryboardRow | null = sbRow && parsedSb?.success
     ? { id: sbRow.id, version: sbRow.version, validated: sbRow.validated, content: parsedSb.data } : null;
@@ -47,11 +59,13 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         {p.objective && <p><strong>Objectif :</strong> {p.objective}</p>}
         {p.prompt && <p><strong>Demande :</strong> {p.prompt}</p>}
       </div>
+      <BrandColors projectId={id} primary={p.brand_primary} secondary={p.brand_secondary} />
       <MediaManager projectId={id} assets={(assets ?? []) as AssetRow[]} geminiConfigured={geminiConfigured()} />
       {sbRow && !storyboard && <p className="err">Le dernier storyboard enregistré est illisible : régénérez-le.</p>}
       <StoryboardEditor key={storyboard ? `${storyboard.id}-${storyboard.version}` : "none"}
         projectId={id} target={p.duration_sec} storyboard={storyboard} screens={screens}
-        geminiConfigured={geminiConfigured()} imageCount={images.length} />
+        geminiConfigured={geminiConfigured()} imageCount={images.length}
+        candidates={candidates} brandPrimary={p.brand_primary ?? DEFAULT_BRAND.primary} />
     </main>
   );
 }

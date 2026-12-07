@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { analyzeImage, geminiConfigured } from "@/lib/gemini";
 import { sniffMime } from "@/lib/files";
+import { extractPalette } from "@/lib/palette";
 
 export const maxDuration = 300;
 
@@ -32,7 +33,9 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
       const mime = sniffMime(bytes);
       if (mime !== "image/png" && mime !== "image/jpeg") throw new Error("image invalide");
       const analysis = await analyzeImage(bytes, mime, { name: project.name, description: project.description });
-      const { error } = await sb.from("assets").update({ analysis }).eq("id", a.id);
+      // Palette dominante calculée sur les pixels réels (sert au choix du fond de la vidéo).
+      const palette = await extractPalette(bytes).catch(() => null);
+      const { error } = await sb.from("assets").update(palette ? { analysis, palette } : { analysis }).eq("id", a.id);
       if (error) throw new Error(error.message);
       analyzed++;
     } catch (e) {

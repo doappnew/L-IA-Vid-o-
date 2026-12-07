@@ -3,12 +3,13 @@ import {
   AbsoluteFill, Img, OffthreadVideo, Sequence as RSequence, interpolate,
   spring, staticFile, useCurrentFrame, useVideoConfig, Easing,
 } from "remotion";
-import { StoryboardT, SequenceT } from "../schemas/storyboard";
+import { StoryboardT, SequenceT, backgroundOf } from "../schemas/storyboard";
+import { accentColor, cssBackground, frameStyle, type BackgroundT } from "../schemas/color";
 import { PhoneFrame } from "./PhoneFrame";
 
 const resolve = (src: string) => (src.startsWith("http") ? src : staticFile(src));
 
-const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; frames: number }> = ({ seq, sb, frames }) => {
+const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; bg: BackgroundT; frames: number }> = ({ seq, sb, bg, frames }) => {
   const frame = useCurrentFrame();
   const { fps, height } = useVideoConfig();
   const p = frame / Math.max(1, frames - 1);
@@ -28,6 +29,8 @@ const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; frames: number }> = ({ 
 
   const titleSpring = spring({ frame: frame - 6, fps, config: { damping: 18 } });
   const phoneH = height * 0.86;
+  const accent = accentColor(sb.brand.primary, bg);
+  const frameLook = frameStyle(bg.colors);
 
   const media = seq.media.type === "image"
     ? <Img src={resolve(seq.media.src)} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
@@ -36,13 +39,13 @@ const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; frames: number }> = ({ 
   return (
     <AbsoluteFill style={{ opacity: fadeIn * fadeOut, transform: `translateX(${slideX}px)` }}>
       <AbsoluteFill style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 110, padding: "0 140px" }}>
-        <div style={{ flex: 1, color: "white", fontFamily: "Inter, Helvetica, Arial, sans-serif",
+        <div style={{ flex: 1, color: bg.textColor, fontFamily: "Inter, Helvetica, Arial, sans-serif",
           transform: `translateY(${(1 - titleSpring) * 40}px)`, opacity: titleSpring }}>
-          <div style={{ width: 70, height: 8, borderRadius: 4, background: sb.brand.primary, marginBottom: 28 }} />
+          <div style={{ width: 70, height: 8, borderRadius: 4, background: accent, marginBottom: 28 }} />
           <div style={{ fontSize: 84, fontWeight: 800, lineHeight: 1.05 }}>{seq.title}</div>
-          {seq.caption && <div style={{ fontSize: 38, marginTop: 28, opacity: 0.8, lineHeight: 1.3 }}>{seq.caption}</div>}
+          {seq.caption && <div style={{ fontSize: 38, marginTop: 28, fontWeight: 500, lineHeight: 1.3 }}>{seq.caption}</div>}
         </div>
-        <PhoneFrame height={phoneH}>
+        <PhoneFrame height={phoneH} shadow={frameLook.shadow}>
           <div style={{ width: "100%", height: "100%", transform: `scale(${scale}) translateY(${ty}%)`, transformOrigin: origin }}>
             {media}
             {hl && (
@@ -63,15 +66,16 @@ const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; frames: number }> = ({ 
 
 export const DemoVideo: React.FC<StoryboardT> = (sb) => {
   let start = 0;
+  const bg = backgroundOf(sb);
   return (
-    <AbsoluteFill style={{ background: `radial-gradient(circle at 20% 10%, ${sb.brand.primary}55, ${sb.brand.secondary} 60%)` }}>
+    <AbsoluteFill style={{ background: cssBackground(bg) }}>
       {sb.sequences.map((seq) => {
         const frames = Math.round(seq.durationSec * sb.fps);
         const from = start;
         start += frames;
         return (
           <RSequence key={seq.id} from={from} durationInFrames={frames}>
-            <Scene seq={seq} sb={sb} frames={frames} />
+            <Scene seq={seq} sb={sb} bg={bg} frames={frames} />
           </RSequence>
         );
       })}
