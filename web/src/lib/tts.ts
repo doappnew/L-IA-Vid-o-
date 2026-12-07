@@ -1,4 +1,4 @@
-import { NotConfiguredError } from "./gemini";
+import { geminiPost } from "./gemini";
 
 // Synthèse vocale derrière une interface : pour changer de fournisseur,
 // il suffit d'écrire une autre fonction `synthesize` du même type.
@@ -43,29 +43,16 @@ const PACE: Record<string, string> = { "0.85": "at a slightly slow, unhurried pa
 
 /** Fournisseur Gemini (API generateContent, sortie audio). */
 export const synthesize: Synthesize = async (text, voice, speed, opts = {}) => {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new NotConfiguredError();
-  const base = process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com";
   const pace = PACE[String(speed)] ?? PACE["1"];
   // Consigne de style + texte exact à lire : le modèle ne doit rien ajouter.
   const prompt = `Read the following text aloud exactly as written, word for word, in a ${opts.tone || "warm"} tone, ${pace}. Do not add anything.\n\n${text}`;
-  const res = await fetch(`${base}/v1beta/models/${ttsModel()}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    signal: AbortSignal.timeout(120_000),
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: {
-        responseModalities: ["AUDIO"],
-        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
-      },
-    }),
+  const json = await geminiPost(`models/${ttsModel()}:generateContent`, {
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: {
+      responseModalities: ["AUDIO"],
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
+    },
   });
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`Gemini TTS a répondu ${res.status}. ${t.slice(0, 200)}`);
-  }
-  const json = await res.json();
   const part = json?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data || p?.inline_data?.data);
   const inline = part?.inlineData ?? part?.inline_data;
   if (!inline?.data) throw new Error("Gemini TTS n'a renvoyé aucun audio.");

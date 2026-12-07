@@ -21,6 +21,7 @@ export default function Home() {
           <ul className="mut">
             <li>{c.supabase ? "✓" : "✕"} Comptes et stockage (Supabase) {c.supabase ? "configurés" : ": NEXT_PUBLIC_SUPABASE_URL ou NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY manquante"}</li>
             <li>{c.gemini ? "✓" : "✕"} Analyse et Scénariste IA (Gemini, {c.geminiModel}) {c.gemini ? "configurés" : ": GEMINI_API_KEY manquante côté serveur"}</li>
+            <li>{c.geminiSecondKey ? "✓ Deuxième clé Gemini présente (relais en cas de limite)" : "– Deuxième clé Gemini absente (facultative)"}</li>
             <li>{c.gemini ? "✓" : "✕"} Voix off (Gemini TTS, {c.ttsModel}) {c.gemini ? "configurée" : ": GEMINI_API_KEY manquante côté serveur"}</li>
             <li>✕ Montage et rendu vidéo : phases suivantes, pas encore disponibles</li>
           </ul>

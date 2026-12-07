@@ -72,16 +72,16 @@ const store = {
 };
 seconds = 3.2;
 const scenes = [{ id: "s1", narration: TEXT }, { id: "s2", narration: "" }, { id: "s3", narration: "Track your progress." }];
-const out = await generateVoices({ scenes, settings: DEFAULT_VOICE, language: "en", userId: "u1", projectId: "p1", model: "m", synth: synthesize, store, uuid: () => "x" });
+const out = await generateVoices({ scenes, settings: DEFAULT_VOICE, language: "en", userId: "u1", projectId: "p1", model: "m", synth: synthesize, pauseMs: 0, store, uuid: () => "x" });
 ok("une voix par scène avec texte", out.audio.size === 2 && !out.audio.has("s2") && out.errors.length === 0);
 ok("stocké dans dossier utilisateur/projet", saved[0] === "u1/p1/voix-s1-x.wav");
 ok("ligne assets créée", rows.length === 2 && rows[0].filename === "voix-scene-1.wav" && rows[0].size_bytes > 1000);
 ok("durée réelle enregistrée", out.audio.get("s1")!.durationSec === 3.2);
 const one = await generateVoices({ scenes: scenes.map((s) => ({ ...s, audio: out.audio.get(s.id) ?? null })), only: "s3",
-  settings: { voice: "Puck", tone: "dynamique", speed: 1.15 }, language: "en", userId: "u1", projectId: "p1", model: "m", synth: synthesize, store, uuid: () => "y" });
+  settings: { voice: "Puck", tone: "dynamique", speed: 1.15 }, language: "en", userId: "u1", projectId: "p1", model: "m", synth: synthesize, pauseMs: 0, store, uuid: () => "y" });
 ok("régénération d'une seule scène", one.audio.size === 1 && one.audio.get("s3")!.voice === "Puck" && removed.length === 1);
 mode = "http500";
-const failed = await generateVoices({ scenes, settings: DEFAULT_VOICE, language: "en", userId: "u1", projectId: "p1", model: "m", synth: synthesize, store });
+const failed = await generateVoices({ scenes, settings: DEFAULT_VOICE, language: "en", userId: "u1", projectId: "p1", model: "m", synth: synthesize, pauseMs: 0, store });
 ok("échec : aucune voix, erreurs listées", failed.audio.size === 0 && failed.errors.length === 2);
 mode = "ok";
 

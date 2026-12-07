@@ -40,7 +40,8 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
   const [audio, setAudio] = useState<Record<string, SceneAudioT | null>>(
     Object.fromEntries((storyboard?.content.scenes ?? []).map((s) => [s.id, s.audio ?? null])));
   const [urls, setUrls] = useState<Record<string, string | null>>(audioUrls);
-  const [voiceBusy, setVoiceBusy] = useState<string>(""); // "all" ou id de scène
+  const [voiceBusy, setVoiceBusy] = useState<string>("");
+  const [forceAll, setForceAll] = useState(false); // "all" ou id de scène
   const [voiceMsg, setVoiceMsg] = useState<{ ok?: string; err?: string } | null>(null);
   const issues = durationIssues(scenes.map((s) => ({ ...s, durationSec: Number(s.durationSec) || 0, audio: audio[s.id] })), target);
 
@@ -50,14 +51,14 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
     setVoiceBusy(sceneId ?? "all"); setVoiceMsg(null);
     const r = await fetch(`/api/projects/${projectId}/voice`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ storyboardId: storyboard.id, sceneId, settings: voice }),
+      body: JSON.stringify({ storyboardId: storyboard.id, sceneId, force: !sceneId && forceAll, settings: voice }),
     });
     const j = await r.json().catch(() => ({}));
     setVoiceBusy("");
     if (!r.ok) { setVoiceMsg({ err: j.error ?? "Échec de la génération de la voix." }); return; }
     setAudio((a) => ({ ...a, ...j.audio }));
     setUrls((u) => ({ ...u, ...j.urls }));
-    setVoiceMsg({ ok: `Voix générée pour ${j.generated} scène(s).`, err: j.errors?.length ? j.errors.join("\n") : undefined });
+    setVoiceMsg({ ok: j.note ?? `Voix générée pour ${j.generated} scène(s).`, err: j.errors?.length ? j.errors.join("\n") : undefined });
   }
 
   // Chaque réglage du fond est appliqué tout de suite à l'aperçu, avec un texte toujours lisible.
@@ -184,9 +185,11 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
             <select value={String(voice.speed)} onChange={(e) => setVoice({ ...voice, speed: Number(e.target.value) as VoiceSettingsT["speed"] })}>
               {Object.entries(SPEEDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
+            <label className="check"><input type="checkbox" checked={forceAll} onChange={(e) => setForceAll(e.target.checked)} />
+              Régénérer aussi les scènes qui ont déjà une voix</label>
             {!storyboard.validated && <p className="err">Validez le storyboard (bouton vert en bas) avant de générer la voix.</p>}
             <button className="btn" type="button" disabled={!tts.configured || !!voiceBusy || !!busy || !storyboard.validated || dirty} onClick={() => generateVoice()}>
-              {voiceBusy === "all" ? "Génération de la voix… (environ 5 s par scène)" : "🎙 Générer la voix"}
+              {voiceBusy === "all" ? "Génération de la voix… (environ 10 s par scène)" : "🎙 Générer la voix"}
             </button>
             {voiceMsg?.ok && <p className="okm" role="status">{voiceMsg.ok}</p>}
             {voiceMsg?.err && <p className="err" style={{ whiteSpace: "pre-line" }}>{voiceMsg.err}</p>}

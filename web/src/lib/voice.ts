@@ -62,15 +62,21 @@ export type VoiceStore = {
 export async function generateVoices(input: {
   scenes: { id: string; narration: string; audio?: SceneAudioT | null }[];
   only?: string; // id d'une scène à régénérer seule
+  force?: boolean; // régénérer aussi les scènes qui ont déjà un audio
+  pauseMs?: number; // pause entre deux demandes (quota Gemini), 5 s par défaut
   settings: VoiceSettingsT; language: string; userId: string; projectId: string; model: string;
   synth: Synthesize; store: VoiceStore; uuid?: () => string;
 }): Promise<{ audio: Map<string, SceneAudioT>; errors: string[] }> {
   const uuid = input.uuid ?? (() => crypto.randomUUID());
   const audio = new Map<string, SceneAudioT>(); const errors: string[] = [];
+  const pause = input.pauseMs ?? 5000;
+  let calls = 0;
   for (const [i, s] of input.scenes.entries()) {
     if (input.only && s.id !== input.only) continue;
+    if (!input.only && !input.force && s.audio) continue; // déjà générée : conservée
     const text = s.narration.trim();
     if (!text) { if (input.only) errors.push(`Scène ${i + 1} : aucun texte de voix off.`); continue; }
+    if (calls++ > 0 && pause > 0) await new Promise((r) => setTimeout(r, pause)); // une scène à la fois
     try {
       const r = await input.synth(text, input.settings.voice, input.settings.speed, { tone: TONES[input.settings.tone as keyof typeof TONES], language: input.language });
       const path = `${input.userId}/${input.projectId}/voix-${s.id}-${uuid()}.wav`;

@@ -6,7 +6,7 @@ import { synthesize, ttsConfigured, ttsModel } from "@/lib/tts";
 import { VoiceSettings, generateVoices, durationIssues } from "@/lib/voice";
 
 export const maxDuration = 300;
-const Body = z.object({ storyboardId: z.string().uuid(), sceneId: z.string().max(40).optional(), settings: VoiceSettings });
+const Body = z.object({ storyboardId: z.string().uuid(), sceneId: z.string().max(40).optional(), force: z.boolean().default(false), settings: VoiceSettings });
 
 /** Génère la voix off de toutes les scènes (ou d'une seule) du storyboard validé. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -29,7 +29,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!doc.success) return NextResponse.json({ error: "Storyboard illisible : régénérez-le." }, { status: 409 });
 
   const { audio, errors } = await generateVoices({
-    scenes: doc.data.scenes, only: body.data.sceneId, settings: body.data.settings, language: project.language,
+    scenes: doc.data.scenes, only: body.data.sceneId, force: body.data.force, settings: body.data.settings, language: project.language,
     userId: auth.user.id, projectId: id, model: ttsModel(), synth: synthesize,
     store: {
       async save(path, wav) {
@@ -61,6 +61,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const signed = paths.length ? (await sb.storage.from("media").createSignedUrls(paths, 3600)).data ?? [] : [];
   const urls = Object.fromEntries([...audio.keys()].map((k, i) => [k, signed[i]?.signedUrl ?? null]));
   const issues = durationIssues(content.scenes, project.duration_sec);
-  if (!audio.size) return NextResponse.json({ error: errors.join("\n") || "Aucune voix générée.", errors }, { status: 502 });
+  if (!audio.size && !errors.length) return NextResponse.json({ generated: 0, errors, audio: {}, urls: {}, issues, note: "Toutes les scènes ont déjà une voix." });
+  if (!audio.size) return NextResponse.json({ error: errors.join("\n"), errors }, { status: 502 });
   return NextResponse.json({ generated: audio.size, errors, audio: Object.fromEntries(audio), urls, issues });
 }
