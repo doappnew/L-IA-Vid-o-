@@ -1,0 +1,10 @@
+import { isAdmin, isAdminUser, adminEmails } from "../src/lib/admin";
+const ok = (n: string, c: boolean) => { console.log(c ? "OK   " : "ÉCHEC", n); if (!c) process.exitCode = 1; };
+delete process.env.ADMIN_EMAILS;
+ok("sans ADMIN_EMAILS : personne n'est admin", !isAdmin("doappnew@gmail.com"));
+process.env.ADMIN_EMAILS = " DoAppNew@gmail.com , autre@exemple.fr";
+ok("liste lue et normalisée", adminEmails().join() === "doappnew@gmail.com,autre@exemple.fr");
+ok("admin reconnu (casse ignorée)", isAdmin("doappnew@Gmail.com"));
+ok("autre compte refusé", !isAdmin("pirate@gmail.com") && !isAdmin(null) && !isAdmin(""));
+ok("adresse non confirmée refusée", !isAdminUser({ email: "doappnew@gmail.com", email_confirmed_at: null }));
+ok("adresse confirmée acceptée", isAdminUser({ email: "doappnew@gmail.com", email_confirmed_at: "2026-01-01" }));

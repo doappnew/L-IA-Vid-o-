@@ -64,7 +64,7 @@ for (const [k, p] of Object.entries(pal)) {
   ok(`candidats « ${k} » : tous lisibles (≥ 4.5:1)`, cands.length >= 3 && cands.every((c) => minContrast(c.textColor, c.colors) >= MIN_CONTRAST),
     `(${cands.length} : ${cands.map((c) => c.label).join(" | ")})`);
   ok(`candidats « ${k} » : aucun ne se confond avec les écrans`,
-    cands.filter((c) => c.label !== "Fond d'origine DemoStudio").every((c) => !tooCloseToScreens(c.colors, dom)));
+    cands.filter((c) => c.label !== "Fond d'origine DoneStudio-AI").every((c) => !tooCloseToScreens(c.colors, dom)));
   ok(`candidats « ${k} » : fonds clairs ET sombres proposés`, cands.some((c) => c.light) && cands.some((c) => !c.light));
 }
 ok("image rouge → un fond rouge proposé", backgroundCandidates({ screens: [pal.rouge] }).some((c) => c.label.toLowerCase().includes("rouge")));

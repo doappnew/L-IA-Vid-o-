@@ -140,7 +140,7 @@ export function backgroundCandidates(input: {
 
 /** Couleur vive : assez saturée, ni presque blanche ni presque noire. */
 const isAccent = (hex: string) => { const { s, l } = hsl(hex); return s >= 0.25 && l >= 0.12 && l <= 0.88; };
-const LEGACY_LABEL = "Fond d'origine DemoStudio";
+const LEGACY_LABEL = "Fond d'origine DoneStudio-AI";
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Applique le choix de l'IA en respectant la priorité des couleurs de marque. */

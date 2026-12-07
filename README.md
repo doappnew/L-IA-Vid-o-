@@ -1,4 +1,4 @@
-# DemoStudio AI — Phase 1 (fondations)
+# DoneStudio-AI — Phase 1 (fondations)
 
 ## Réalisé
 - Schéma du storyboard (Zod) : `src/schemas/storyboard.ts` — source unique de vérité, avec vérification de durée.

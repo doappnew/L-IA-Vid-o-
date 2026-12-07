@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 // Rafraîchit la session et protège les pages privées.
 export async function proxy(req: NextRequest) {
   const path = req.nextUrl.pathname;
-  const isPrivate = path.startsWith("/dashboard") || path.startsWith("/projects");
+  const isPrivate = path.startsWith("/dashboard") || path.startsWith("/projects") || path.startsWith("/admin");
   // Supabase non configuré : pas de session possible, l'accueil affiche l'état de configuration.
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)
     return isPrivate ? NextResponse.redirect(new URL("/", req.url)) : NextResponse.next();

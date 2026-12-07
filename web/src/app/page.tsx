@@ -7,12 +7,12 @@ export default function Home() {
   const c = configStatus();
   return (
     <>
-      <div className="nav"><span className="logo">Demo<b>Studio</b> AI</span>
+      <div className="nav"><span className="logo">Done<b>Studio</b>-AI</span>
         <Link className="btn ghost" href="/login">Connexion</Link></div>
       <main className="wrap hero">
         <h1>Votre vidéo de démonstration, sans savoir monter.</h1>
         <p className="mut">Décrivez votre application, importez vos captures d'écran et enregistrements :
-          DemoStudio AI prépare le scénario, la voix et le montage.</p>
+          DoneStudio-AI prépare le scénario, la voix et le montage.</p>
         {c.supabase
           ? <Link className="btn" href="/login">Commencer gratuitement</Link>
           : <p className="err">Supabase n'est pas configuré : les comptes et projets sont indisponibles.</p>}

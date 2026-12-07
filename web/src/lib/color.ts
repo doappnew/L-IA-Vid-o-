@@ -113,7 +113,7 @@ export function legacyBackground(brand: { primary: string; secondary: string } =
   const p = isHex(brand.primary) ? brand.primary.toLowerCase() : DEFAULT_BRAND.primary;
   const s = isHex(brand.secondary) ? brand.secondary.toLowerCase() : DEFAULT_BRAND.secondary;
   const colors = [shade(p, 1 - 0x55 / 255), s];
-  return { mode: "radial", colors, angle: 135, textColor: bestTextColor(colors) ?? WHITE, rationale: "Fond d'origine de DemoStudio." };
+  return { mode: "radial", colors, angle: 135, textColor: bestTextColor(colors) ?? WHITE, rationale: "Fond d'origine de DoneStudio-AI." };
 }
 
 /**

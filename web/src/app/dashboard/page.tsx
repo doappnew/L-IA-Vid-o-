@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SignOut } from "./SignOut";
+import { isAdminUser } from "@/lib/admin";
 
 const STATUS: Record<string, string> = {
   draft: "Brouillon", analyzing: "Analyse", storyboard_ready: "Storyboard prêt",
@@ -11,10 +12,12 @@ export default async function Dashboard() {
   const sb = await supabaseServer();
   const { data: projects, error } = await sb
     .from("projects").select("id,name,status,duration_sec,created_at").order("created_at", { ascending: false });
+  const { data: auth } = await sb.auth.getUser();
+  const admin = isAdminUser(auth.user);
 
   return (
     <>
-      <div className="nav"><span className="logo">Demo<b>Studio</b> AI</span><SignOut /></div>
+      <div className="nav"><span className="logo">Done<b>Studio</b>-AI</span><span className="row">{admin && <Link className="btn ghost" href="/admin">Administration</Link>}<SignOut /></span></div>
       <main className="wrap">
         <div className="row"><h1>Mes projets</h1></div>
         <Link className="btn" href="/projects/new" style={{ marginTop: 0 }}>+ Nouveau projet</Link>

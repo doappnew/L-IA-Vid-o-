@@ -30,6 +30,8 @@ export default function Login() {
   }
 
   return (
+    <>
+    <div className="nav"><span className="logo">Done<b>Studio</b>-AI</span></div>
     <main className="wrap">
       <h1>{mode === "in" ? "Connexion" : "Créer un compte"}</h1>
       <form onSubmit={submit} className="card">
@@ -47,5 +49,6 @@ export default function Login() {
         </a>
       </p>
     </main>
+    </>
   );
 }
