@@ -1,8 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
-import { validateFile, safeName, type Kind } from "@/lib/files";
+import type { Kind } from "@/lib/files";
+import { takeFiles, importFiles, importMessages } from "@/lib/upload";
 
 export type AssetRow = {
   id: string; kind: Kind; filename: string; storage_path: string;
@@ -11,41 +12,52 @@ export type AssetRow = {
 
 export function MediaManager({ projectId, assets, geminiConfigured }: { projectId: string; assets: AssetRow[]; geminiConfigured: boolean }) {
   const router = useRouter();
-  const [msg, setMsg] = useState<{ type: "err" | "ok"; text: string } | null>(null);
+  // Succès (vert) et erreurs (rouge) peuvent coexister : import partiel.
+  const [msg, setMsg] = useState<{ ok?: string | null; err?: string | null } | null>(null);
+  // Fichiers importés qui doivent apparaître dans la liste après rechargement.
+  const [pending, setPending] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [asLogo, setAsLogo] = useState(false);
   const sb = supabaseBrowser();
 
-  async function onFiles(files: FileList | null) {
-    if (!files?.length) return;
+  async function onFiles(files: File[]) {
+    if (!files.length) { setMsg({ err: "Aucun fichier reçu. Sélectionnez à nouveau vos fichiers." }); return; }
     setBusy(true); setMsg(null);
     const { data: u } = await sb.auth.getUser();
-    if (!u.user) { setMsg({ type: "err", text: "Session expirée, reconnectez-vous." }); setBusy(false); return; }
-    const errors: string[] = [];
-    let next = assets.length ? Math.max(...assets.map((a) => a.position)) + 1 : 0;
-    for (const file of Array.from(files)) {
-      const v = await validateFile(file);
-      if (v.error || !v.mime || !v.kind) { errors.push(v.error ?? "Fichier invalide"); continue; }
-      const path = `${u.user.id}/${projectId}/${crypto.randomUUID()}-${safeName(file.name)}`;
-      const up = await sb.storage.from("media").upload(path, file, { contentType: v.mime, upsert: false });
-      if (up.error) { errors.push(`« ${file.name} » : ${up.error.message}`); continue; }
-      const kind: Kind = asLogo && v.kind === "image" ? "logo" : v.kind;
-      const ins = await sb.from("assets").insert({
-        project_id: projectId, kind, storage_path: path, filename: file.name,
-        mime_type: v.mime, size_bytes: file.size, position: next++,
-      });
-      if (ins.error) { await sb.storage.from("media").remove([path]); errors.push(`« ${file.name} » : ${ins.error.message}`); }
-    }
+    if (!u.user) { setMsg({ err: "Session expirée, reconnectez-vous." }); setBusy(false); return; }
+    const result = await importFiles(files, {
+      userId: u.user.id, projectId, asLogo,
+      startPosition: assets.length ? Math.max(...assets.map((a) => a.position)) + 1 : 0,
+    }, {
+      upload: (path, file, contentType) => sb.storage.from("media").upload(path, file, { contentType, upsert: false }),
+      insert: async (row) => {
+        // .select() : on ne compte le fichier que si la ligne a réellement été créée.
+        const { data, error } = await sb.from("assets").insert(row).select("id").single();
+        return { id: data?.id ?? null, error };
+      },
+      remove: (path) => sb.storage.from("media").remove([path]),
+    });
     setBusy(false);
-    setMsg(errors.length ? { type: "err", text: errors.join("\n") } : { type: "ok", text: "Fichiers importés." });
-    router.refresh();
+    setMsg(importMessages(result));
+    if (result.importedIds.length) { setPending(result.importedIds); router.refresh(); }
   }
+
+  // Après rechargement, vérifie que les fichiers importés apparaissent bien dans la liste.
+  useEffect(() => {
+    if (!pending.length) return;
+    if (pending.every((id) => assets.some((a) => a.id === id))) { setPending([]); return; }
+    const t = setTimeout(() => {
+      setMsg((m) => ({ ...m, err: "Fichiers enregistrés, mais la liste ne s'est pas mise à jour : rechargez la page." }));
+      setPending([]);
+    }, 8000);
+    return () => clearTimeout(t);
+  }, [assets, pending]);
 
   async function remove(a: AssetRow) {
     if (!confirm(`Supprimer « ${a.filename} » ?`)) return;
     await sb.storage.from("media").remove([a.storage_path]);
     const { error } = await sb.from("assets").delete().eq("id", a.id);
-    if (error) setMsg({ type: "err", text: error.message });
+    if (error) setMsg({ err: error.message });
     router.refresh();
   }
 
@@ -62,7 +74,7 @@ export function MediaManager({ projectId, assets, geminiConfigured }: { projectI
     const r = await fetch(`/api/projects/${projectId}/analyze`, { method: "POST" });
     const j = await r.json().catch(() => ({}));
     setBusy(false);
-    setMsg(r.ok ? { type: "ok", text: `Analyse terminée : ${j.analyzed} image(s).` } : { type: "err", text: j.error ?? "Échec de l'analyse." });
+    setMsg(r.ok ? { ok: `Analyse terminée : ${j.analyzed} image(s).` } : { err: j.error ?? "Échec de l'analyse." });
     router.refresh();
   }
 
@@ -73,12 +85,14 @@ export function MediaManager({ projectId, assets, geminiConfigured }: { projectI
       <label htmlFor="files">Ajouter des captures, vidéos, logo, audio ou PDF</label>
       <input id="files" type="file" multiple disabled={busy}
         accept="image/png,image/jpeg,video/mp4,audio/mpeg,audio/wav,application/pdf"
-        onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
+        onChange={(e) => { onFiles(takeFiles(e.target)); }} />
       <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 400 }}>
         <input type="checkbox" style={{ width: "auto" }} checked={asLogo} onChange={(e) => setAsLogo(e.target.checked)} />
         Les images ajoutées sont mon logo
       </label>
-      {msg && <p className={msg.type === "err" ? "err" : "okm"} style={{ whiteSpace: "pre-line" }}>{msg.text}</p>}
+      {msg?.ok && <p className="okm" role="status">{msg.ok}</p>}
+      {msg?.err && <p className="err" role="alert" style={{ whiteSpace: "pre-line" }}>{msg.err}</p>}
+      {pending.length > 0 && <p className="mut">Mise à jour de la liste…</p>}
 
       {assets.length === 0 && <p className="mut">Aucun fichier pour le moment.</p>}
       {assets.map((a, i) => (
