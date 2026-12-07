@@ -5,7 +5,7 @@ export class NotConfiguredError extends Error {
 }
 
 export const geminiConfigured = () => Boolean(process.env.GEMINI_API_KEY);
-export const geminiModel = () => process.env.GEMINI_MODEL || "gemini-2.5-flash";
+export const geminiModel = () => process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
 type Part = { text: string } | { inline_data: { mime_type: string; data: string } };
 

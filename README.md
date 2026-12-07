@@ -37,7 +37,7 @@ Non testé ici : connexion réelle à Supabase (réseau bloqué depuis cet envir
 - Tests : `cd web && npm test` (faux serveur Gemini, 10 contrôles).
 
 ## Configuration
-Dans `web/.env.local` (ou variables d'environnement de l'hébergeur) : `GEMINI_API_KEY=...` (clé Google AI Studio). `GEMINI_MODEL` est modifiable (défaut `gemini-2.5-flash`).
+Dans `web/.env.local` (ou variables d'environnement de l'hébergeur) : `GEMINI_API_KEY=...` (clé Google AI Studio). `GEMINI_MODEL` est modifiable (défaut `gemini-3.5-flash-lite`).
 
 ## Reste à faire
 - Analyse des vidéos (extraction d'images avec FFmpeg sur le serveur de rendu) et des PDF.
@@ -61,7 +61,7 @@ Dans `web/.env.local` (ou variables d'environnement de l'hébergeur) : `GEMINI_A
 ## Déploiement
 Render, service `demostudio-ai` (Francfort) : https://demostudio-ai.onrender.com
 Build `cd web && npm install && npm run build`, start `cd web && npm start`.
-Variables : `NODE_VERSION=22`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `GEMINI_API_KEY` (secrète), `GEMINI_MODEL=gemini-2.5-flash`.
+Variables : `NODE_VERSION=22`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `GEMINI_API_KEY` (secrète), `GEMINI_MODEL=gemini-3.5-flash-lite`.
 
 ## Limites connues
 - Le texte libre de la voix off ne peut pas être vérifié mot à mot : il est guidé par la consigne et reste modifiable par l'utilisateur.
