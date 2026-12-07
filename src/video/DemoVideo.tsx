@@ -1,6 +1,6 @@
 import React from "react";
 import {
-  AbsoluteFill, Img, OffthreadVideo, Sequence as RSequence, interpolate,
+  AbsoluteFill, Audio, Img, OffthreadVideo, Sequence as RSequence, interpolate,
   spring, staticFile, useCurrentFrame, useVideoConfig, Easing,
 } from "remotion";
 import { StoryboardT, SequenceT, backgroundOf } from "../schemas/storyboard";
@@ -26,6 +26,10 @@ const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; bg: BackgroundT; frames
   const hl = seq.highlight;
   const origin = hl ? `${(hl.x + hl.w / 2) * 100}% ${(hl.y + hl.h / 2) * 100}%` : "50% 50%";
   if (hl) scale = 1 + 0.2 * Easing.inOut(Easing.cubic)(Math.min(1, p * 1.6));
+
+  // Sous-titre affiché selon le temps réel de la voix.
+  const t = frame / fps;
+  const cue = seq.subtitles?.find((c) => t >= c.start && t < c.end);
 
   const titleSpring = spring({ frame: frame - 6, fps, config: { damping: 18 } });
   const phoneH = height * 0.86;
@@ -60,6 +64,15 @@ const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; bg: BackgroundT; frames
           </div>
         </PhoneFrame>
       </AbsoluteFill>
+      {seq.audio && <Audio src={resolve(seq.audio.src)} />}
+      {cue && (
+        <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: 48 }}>
+          <div style={{ maxWidth: 1500, padding: "14px 28px", borderRadius: 14, background: "rgba(0,0,0,.72)", color: "#FFFFFF",
+            fontFamily: "Inter, Helvetica, Arial, sans-serif", fontSize: 44, fontWeight: 600, lineHeight: 1.25, textAlign: "center" }}>
+            {cue.text}
+          </div>
+        </AbsoluteFill>
+      )}
     </AbsoluteFill>
   );
 };

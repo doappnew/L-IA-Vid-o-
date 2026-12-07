@@ -1,0 +1,99 @@
+// Rend la vidéo MP4 1080p d'un projet : storyboard validé + captures + voix depuis Supabase.
+// Variables : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, PROJECT_ID. La clé n'est jamais affichée.
+import { bundle } from "@remotion/bundler";
+import { renderMedia, selectComposition } from "@remotion/renderer";
+import path from "node:path";
+import fs from "node:fs";
+
+const URL_ = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
+const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const PROJECT = (process.env.PROJECT_ID || "").trim();
+if (!URL_ || !KEY) { console.error("Secrets manquants : SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY."); process.exit(1); }
+if (!/^[0-9a-f-]{36}$/i.test(PROJECT)) { console.error("ID de projet invalide."); process.exit(1); }
+
+const H = { apikey: KEY, Authorization: `Bearer ${KEY}` };
+async function rest(q, init = {}) {
+  const r = await fetch(`${URL_}/rest/v1/${q}`, { ...init, headers: { ...H, "Content-Type": "application/json", Prefer: "return=representation", ...(init.headers || {}) } });
+  if (!r.ok) throw new Error(`Base de données ${r.status} : ${(await r.text()).slice(0, 200)}`);
+  return r.json();
+}
+async function download(p) {
+  const r = await fetch(`${URL_}/storage/v1/object/media/${p.split("/").map(encodeURIComponent).join("/")}`, { headers: H });
+  if (!r.ok) throw new Error(`Téléchargement impossible (${r.status}) : ${p}`);
+  return Buffer.from(await r.arrayBuffer());
+}
+
+const root = path.resolve(import.meta.dirname, "..");
+const pub = path.join(root, "out", "render-public");
+fs.rmSync(pub, { recursive: true, force: true }); fs.mkdirSync(pub, { recursive: true });
+
+const [project] = await rest(`projects?id=eq.${PROJECT}&select=*`);
+if (!project) { console.error("Projet introuvable."); process.exit(1); }
+const [sbRow] = await rest(`storyboards?project_id=eq.${PROJECT}&validated=eq.true&order=version.desc&limit=1&select=id,content`);
+if (!sbRow) { console.error("Aucun storyboard validé pour ce projet : validez-le dans le site."); process.exit(1); }
+
+const [render] = await rest("renders", { method: "POST", body: JSON.stringify({ project_id: PROJECT, user_id: project.user_id, storyboard_id: sbRow.id, status: "running", progress: 0 }) });
+const update = (fields) => rest(`renders?id=eq.${render.id}`, { method: "PATCH", body: JSON.stringify(fields) });
+
+try {
+  const doc = sbRow.content;
+  const assets = await rest(`assets?project_id=eq.${PROJECT}&select=id,storage_path`);
+  const pathOf = new Map(assets.map((a) => [a.id, a.storage_path]));
+  const sequences = [];
+  for (const [i, s] of doc.scenes.entries()) {
+    const img = pathOf.get(s.assetId);
+    if (!img) throw new Error(`Scène ${i + 1} : capture introuvable.`);
+    const imgName = `scene-${i + 1}${path.extname(img) || ".png"}`;
+    fs.writeFileSync(path.join(pub, imgName), await download(img));
+    let audio, subtitles;
+    if (s.audio?.storagePath && s.audio.text === (s.narration || "").trim() && !s.audio.defect) {
+      const aName = `voix-${i + 1}.wav`;
+      fs.writeFileSync(path.join(pub, aName), await download(s.audio.storagePath));
+      audio = { src: aName, durationSec: s.audio.durationSec };
+      subtitles = s.audio.subtitles;
+    } else if (s.narration?.trim()) console.log(`Scène ${i + 1} : pas de voix à jour, rendue sans voix.`);
+    // La voix n'est jamais coupée : la scène dure au moins autant qu'elle.
+    const durationSec = Math.max(s.durationSec, audio ? Math.ceil(audio.durationSec * 10) / 10 : 0);
+    sequences.push({
+      id: s.id, durationSec, media: { type: "image", src: imgName }, title: s.title,
+      ...(s.caption ? { caption: s.caption } : {}), ...(s.narration ? { narration: s.narration } : {}),
+      animation: s.animation, transition: s.transition,
+      ...(s.highlight ? { highlight: { x: s.highlight.x, y: s.highlight.y, w: s.highlight.w, h: s.highlight.h, label: s.highlight.label } } : {}),
+      ...(audio ? { audio, subtitles } : {}),
+    });
+  }
+  const total = sequences.reduce((t, q) => t + q.durationSec, 0);
+  if (total > doc.targetDurationSec) console.log(`Attention : ${total.toFixed(1)} s pour ${doc.targetDurationSec} s demandées (voix plus longues que les scènes).`);
+  const inputProps = {
+    projectName: doc.projectName, language: doc.language, style: doc.style,
+    brand: { primary: project.brand_primary || "#6C5CE7", secondary: project.brand_secondary || "#0B0F1A" },
+    ...(doc.background ? { background: doc.background } : {}),
+    targetDurationSec: Math.max(doc.targetDurationSec, Math.ceil(total)), fps: 30, width: 1920, height: 1080, sequences,
+  };
+
+  const bundled = await bundle({ entryPoint: path.join(root, "src/video/index.ts"), publicDir: pub });
+  const comp = await selectComposition({ serveUrl: bundled, id: "DemoVideo", inputProps, browserExecutable: process.env.CHROME_PATH || null });
+  console.log(`Rendu ${comp.width}x${comp.height}, ${(comp.durationInFrames / comp.fps).toFixed(1)} s`);
+  const out = path.join(root, "out", `${render.id}.mp4`);
+  let last = 0;
+  await renderMedia({
+    composition: comp, serveUrl: bundled, codec: "h264", audioCodec: "aac", crf: 24, outputLocation: out, inputProps,
+    browserExecutable: process.env.CHROME_PATH || null,
+    onProgress: ({ progress }) => {
+      const p = Math.floor(progress * 100);
+      if (p >= last + 10) { last = p; console.log(`Rendu ${p} %`); update({ progress: Math.min(95, p) }).catch(() => {}); }
+    },
+  });
+
+  const dest = `${project.user_id}/${PROJECT}/renders/${render.id}.mp4`;
+  const file = fs.readFileSync(out);
+  const up = await fetch(`${URL_}/storage/v1/object/media/${dest}`, { method: "POST", headers: { ...H, "Content-Type": "video/mp4", "x-upsert": "true" }, body: file });
+  if (!up.ok) throw new Error(`Envoi du MP4 impossible (${up.status}) : ${(await up.text()).slice(0, 200)}`);
+  await update({ status: "done", progress: 100, output_path: dest });
+  console.log(`OK : ${dest} (${(file.length / 1e6).toFixed(1)} Mo)`);
+} catch (e) {
+  const msg = (e instanceof Error ? e.message : String(e)).replaceAll(KEY, "[clé]").slice(0, 500);
+  await update({ status: "failed", error: msg }).catch(() => {});
+  console.error("Échec :", msg);
+  process.exit(1);
+}

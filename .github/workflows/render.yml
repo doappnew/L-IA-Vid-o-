@@ -1,0 +1,33 @@
+name: Rendu vidéo (Remotion)
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_id:
+        description: "ID du projet (UUID visible dans l'adresse de la page du projet)"
+        required: true
+        type: string
+
+concurrency:
+  group: render-${{ inputs.project_id }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Polices
+        run: sudo apt-get update -q && sudo apt-get install -yq fonts-inter fonts-noto-color-emoji
+      - name: Rendu MP4 1080p
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          PROJECT_ID: ${{ inputs.project_id }}
+        run: node scripts/render-project.mjs

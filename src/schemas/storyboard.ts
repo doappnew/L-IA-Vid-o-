@@ -24,6 +24,9 @@ export const Sequence = z.object({
   animation: z.enum(["none", "zoom-in", "zoom-out", "pan-up"]).default("zoom-in"),
   transition: z.enum(["none", "fade", "slide"]).default("fade"),
   highlight: Highlight.optional(),
+  // Voix off de la scène (fichier dans public/) et sous-titres calés sur sa durée réelle.
+  audio: z.object({ src: z.string(), durationSec: z.number().positive() }).optional(),
+  subtitles: z.array(z.object({ start: z.number().min(0), end: z.number().min(0), text: z.string() })).optional(),
 });
 
 const Hex = z.string().regex(HEX_RE, "Couleur invalide : format #RRGGBB attendu.");
