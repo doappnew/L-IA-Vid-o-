@@ -6,6 +6,7 @@ import {
 import { StoryboardT, SequenceT, backgroundOf } from "../schemas/storyboard";
 import { accentColor, cssBackground, frameStyle, type BackgroundT } from "../schemas/color";
 import { PhoneFrame } from "./PhoneFrame";
+import { Markers, stepZoom } from "./Markers";
 
 const resolve = (src: string) => (src.startsWith("http") ? src : staticFile(src));
 
@@ -25,7 +26,14 @@ const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; bg: BackgroundT; frames
   // Zoom ciblé sur la zone mise en évidence
   const hl = seq.highlight;
   const origin = hl ? `${(hl.x + hl.w / 2) * 100}% ${(hl.y + hl.h / 2) * 100}%` : "50% 50%";
+  let origin2 = origin;
   if (hl) scale = 1 + 0.2 * Easing.inOut(Easing.cubic)(Math.min(1, p * 1.6));
+  // Marqueurs : un seul zoom doux, sur le marqueur actif (remplace les autres zooms).
+  const steps = seq.steps ?? [];
+  if (steps.length) {
+    const z = stepZoom(steps, frame, fps);
+    scale = z.scale; ty = 0; origin2 = `${z.ox * 100}% ${z.oy * 100}%`;
+  }
 
   // Sous-titre affiché selon le temps réel de la voix.
   const t = frame / fps;
@@ -33,6 +41,7 @@ const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; bg: BackgroundT; frames
 
   const titleSpring = spring({ frame: frame - 6, fps, config: { damping: 18 } });
   const phoneH = height * 0.86;
+  const screenH = phoneH * (1 - 2 * 0.012), screenW = phoneH * 0.49 - 2 * phoneH * 0.012; // zone d'affichage du cadre
   const accent = accentColor(sb.brand.primary, bg);
   const frameLook = frameStyle(bg.colors);
 
@@ -50,9 +59,10 @@ const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; bg: BackgroundT; frames
           {seq.caption && <div style={{ fontSize: 38, marginTop: 28, fontWeight: 500, lineHeight: 1.3 }}>{seq.caption}</div>}
         </div>
         <PhoneFrame height={phoneH} shadow={frameLook.shadow}>
-          <div style={{ width: "100%", height: "100%", transform: `scale(${scale}) translateY(${ty}%)`, transformOrigin: origin }}>
+          <div style={{ width: "100%", height: "100%", transform: `scale(${scale}) translateY(${ty}%)`, transformOrigin: origin2, position: "relative" }}>
             {media}
-            {hl && (
+            {steps.length > 0 && <Markers steps={steps} frame={frame} fps={fps} W={screenW} H={screenH} color={accent} />}
+            {hl && !steps.length && (
               <div style={{
                 position: "absolute", left: `${hl.x * 100}%`, top: `${hl.y * 100}%`,
                 width: `${hl.w * 100}%`, height: `${hl.h * 100}%`,

@@ -24,6 +24,24 @@ async function download(p) {
   return Buffer.from(await r.arrayBuffer());
 }
 
+/** Même calcul que web/src/lib/steps.ts (stepStartSec) : position du mot dans les sous-titres synchronisés. */
+function stepStartSec(ratio, narration, sceneSec, audio) {
+  const text = (narration || "").trim();
+  if (audio && audio.text === text && audio.subtitles?.length) {
+    const charPos = ratio * text.length; let consumed = 0;
+    for (const c of audio.subtitles) {
+      const start = text.indexOf(c.text, consumed);
+      const from = start < 0 ? consumed : start, to = from + c.text.length;
+      if (charPos < to || c === audio.subtitles[audio.subtitles.length - 1]) {
+        const k = Math.min(1, Math.max(0, (charPos - from) / Math.max(1, c.text.length)));
+        return Math.round((c.start + k * (c.end - c.start)) * 100) / 100;
+      }
+      consumed = to;
+    }
+  }
+  return Math.round(Math.min(ratio, 0.95) * sceneSec * 100) / 100;
+}
+
 const root = path.resolve(import.meta.dirname, "..");
 const pub = path.join(root, "out", "render-public");
 fs.rmSync(pub, { recursive: true, force: true }); fs.mkdirSync(pub, { recursive: true });
@@ -71,6 +89,10 @@ try {
       animation: s.animation, transition: s.transition,
       ...(s.highlight ? { highlight: { x: s.highlight.x, y: s.highlight.y, w: s.highlight.w, h: s.highlight.h, label: s.highlight.label } } : {}),
       ...(audio ? { audio, subtitles } : {}),
+      ...(s.steps?.length ? { steps: s.steps.slice(0, 4).map((st, k) => ({
+        x: st.x, y: st.y, w: st.w, h: st.h, style: st.style, number: k + 1, ...(st.text ? { label: st.text.slice(0, 40) } : {}),
+        startSec: Math.min(durationSec - 0.5, stepStartSec(st.startRatio, s.narration, durationSec, audio ? s.audio : null)),
+      })) } : {}),
     });
   }
   const total = sequences.reduce((t, q) => t + q.durationSec, 0);

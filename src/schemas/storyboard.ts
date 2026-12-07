@@ -27,6 +27,12 @@ export const Sequence = z.object({
   // Voix off de la scène (fichier dans public/) et sous-titres calés sur sa durée réelle.
   audio: z.object({ src: z.string(), durationSec: z.number().positive() }).optional(),
   subtitles: z.array(z.object({ start: z.number().min(0), end: z.number().min(0), text: z.string() })).optional(),
+  // Marqueurs de démonstration (zones issues de l'analyse), déclenchés à startSec selon la voix.
+  steps: z.array(z.object({
+    x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().min(0).max(1), h: z.number().min(0).max(1),
+    style: z.enum(["pulse", "arrow", "badge", "tap"]), number: z.number().int().min(1),
+    label: z.string().max(40).optional(), startSec: z.number().min(0),
+  })).max(4).optional(),
 });
 
 const Hex = z.string().regex(HEX_RE, "Couleur invalide : format #RRGGBB attendu.");

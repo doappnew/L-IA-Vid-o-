@@ -4,6 +4,7 @@ import type { PaletteT } from "./palette";
 import { Background, LEGACY_BACKGROUND, sanitizeBackground } from "./background";
 import type { BackgroundT } from "./color";
 import { SceneAudio, VoiceSettings, DEFAULT_VOICE } from "./voice";
+import { Step, StepInput, MAX_STEPS, resolveSteps, stepStartSec } from "./steps";
 
 // Storyboard modifiable enregistré dans la table `storyboards` (colonne content).
 // Chaque scène pointe vers une capture importée (assetId) et, en option,
@@ -39,6 +40,8 @@ export const Scene = z.object({
   features: z.array(z.string()),
   // Voix off générée (Phase 5) ; absente des anciens storyboards.
   audio: SceneAudio.nullable().default(null),
+  // Marqueurs de démonstration synchronisés avec la voix ; absents des anciens storyboards.
+  steps: z.array(Step).max(MAX_STEPS).default([]),
 });
 
 export const StoryboardDoc = z.object({
@@ -109,6 +112,10 @@ export function toRenderStoryboard(doc: StoryboardDocT, screens: Screen[], brand
       animation: s.animation,
       transition: s.transition,
       ...(s.highlight ? { highlight: { x: s.highlight.x, y: s.highlight.y, w: s.highlight.w, h: s.highlight.h, label: s.highlight.label } } : {}),
+      ...(s.steps.length ? { steps: s.steps.map((st, k) => ({
+        x: st.x, y: st.y, w: st.w, h: st.h, style: st.style, number: k + 1,
+        ...(st.text ? { label: st.text } : {}), startSec: stepStartSec(st.startRatio, s.narration, s.durationSec, s.audio),
+      })) } : {}),
     })),
   };
 }
@@ -128,6 +135,7 @@ export const EditedScene = z.object({
   transition: z.enum(TRANSITIONS),
   elementIndex: z.number().int().nullable(),
   features: z.array(z.string()).max(20),
+  steps: z.array(StepInput).max(MAX_STEPS, `${MAX_STEPS} marqueurs maximum par scène.`).default([]),
 });
 export type EditedSceneT = z.infer<typeof EditedScene>;
 
@@ -140,10 +148,13 @@ export function applyEdits(prev: StoryboardDocT, edited: EditedSceneT[], screens
     const hl = highlightFrom(screen, e.elementIndex);
     if (hl === undefined) throw new Error(`Scène ${i + 1} : l'élément à mettre en évidence n'existe pas sur cet écran.`);
     const { kept } = filterFeatures(screen, e.features);
+    let steps;
+    try { steps = resolveSteps(screen.analysis.uiElements, screen.analysis.screenName, e.steps); }
+    catch (err) { throw new Error(`Scène ${i + 1} : ${err instanceof Error ? err.message : "marqueurs invalides"}`); }
     return {
       id: e.id, assetId: e.assetId, durationSec: e.durationSec,
       title: e.title, caption: e.caption, narration: e.narration,
-      animation: e.animation, transition: e.transition, highlight: hl, features: kept,
+      animation: e.animation, transition: e.transition, highlight: hl, features: kept, steps,
       audio: prev.scenes.find((p) => p.id === e.id)?.audio ?? null, // la voix déjà générée est conservée
     };
   });

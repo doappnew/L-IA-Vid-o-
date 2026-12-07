@@ -6,6 +6,7 @@ import type { BackgroundT } from "@/lib/color";
 import { BackgroundPicker, withReadableText, type CandidateView } from "./BackgroundPicker";
 import { VOICES, TONES, SPEEDS, DEFAULT_VOICE, durationIssues, type SceneAudioT, type VoiceSettingsT } from "@/lib/voice";
 import { countWords, wordBudget } from "@/lib/pace";
+import { StepsEditor } from "./StepsEditor";
 
 type Proposal = { id: string; before: string; after: string; budget: number; words: number; fits: boolean };
 
@@ -23,6 +24,7 @@ const toEdit = (c: StoryboardDocT): EditedSceneT[] => c.scenes.map((s) => ({
   id: s.id, assetId: s.assetId, durationSec: s.durationSec, title: s.title, caption: s.caption,
   narration: s.narration, animation: s.animation, transition: s.transition,
   elementIndex: s.highlight?.elementIndex ?? null, features: s.features,
+  steps: s.steps.map((st) => ({ elementIndex: st.elementIndex, startRatio: st.startRatio, style: st.style, text: st.text })),
 }));
 
 export function StoryboardEditor({ projectId, target, storyboard, screens, geminiConfigured, imageCount, candidates, brandPrimary, audioUrls, tts }: {
@@ -66,6 +68,26 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
     setScenes((l) => l.map((s) => { const p = proposals.find((x) => x.id === s.id); return p ? { ...s, narration: p.after } : s; }));
     setDirty(true); setProposals(null);
     setToolMsg({ ok: "Textes raccourcis. Enregistrez, validez, puis générez la voix des scènes modifiées." });
+  }
+
+  // « Proposer des marqueurs » : Gemini choisit parmi les éléments détectés, calés sur les mots de la voix.
+  async function proposeSteps() {
+    setVoiceBusy("steps"); setToolMsg(null);
+    const r = await fetch(`/api/projects/${projectId}/steps`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scenes: scenes.map((s) => ({ id: s.id, narration: s.narration, assetId: s.assetId,
+        audio: audio[s.id] ? { text: audio[s.id]!.text, subtitles: audio[s.id]!.subtitles } : null })) }),
+    });
+    const j = await r.json().catch(() => ({}));
+    setVoiceBusy("");
+    if (!r.ok) { setToolMsg({ err: j.error ?? "Échec de la proposition de marqueurs." }); return; }
+    const byScene = new Map<string, EditedSceneT["steps"]>((j.proposals ?? []).map((p: { id: string; steps: EditedSceneT["steps"] }) =>
+      [p.id, p.steps.map((st) => ({ elementIndex: st.elementIndex, startRatio: st.startRatio, style: st.style, text: st.text }))]));
+    const n = [...byScene.values()].reduce((t, l) => t + l.length, 0);
+    setScenes((l) => l.map((s) => (byScene.has(s.id) ? { ...s, steps: byScene.get(s.id)! } : s)));
+    setDirty(true);
+    setToolMsg({ ok: `${n} marqueur(s) proposé(s) sur ${byScene.size} scène(s). Vérifiez-les, puis enregistrez et validez.`
+      + (j.warnings?.length ? ` ${j.warnings.length} marqueur(s) écarté(s) : ${j.warnings.join(" ")}` : "") });
   }
 
   // « Ajuster les durées sur la voix » : durée de scène = durée réelle de la voix + 0,5 s.
@@ -141,7 +163,7 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
     if (!first) return;
     setScenes((l) => [...l, {
       id: `s${Date.now().toString(36)}`, assetId: first.assetId, durationSec: 4, title: first.name.slice(0, 80) || "Nouvelle scène",
-      caption: "", narration: "", animation: "zoom-in", transition: "fade", elementIndex: null, features: [],
+      caption: "", narration: "", animation: "zoom-in", transition: "fade", elementIndex: null, features: [], steps: [],
     }]);
     setDirty(true);
   };
@@ -245,6 +267,8 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
               <button type="button" className="btn ghost" disabled={!geminiConfigured || !!voiceBusy || !!busy} onClick={shorten}>
                 {voiceBusy === "shorten" ? "Raccourcissement…" : "✂ Raccourcir les textes"}</button>
               <button type="button" className="btn ghost" disabled={!!voiceBusy || !!busy} onClick={fitDurations}>⏱ Ajuster les durées sur la voix</button>
+              <button type="button" className="btn ghost" disabled={!geminiConfigured || !!voiceBusy || !!busy} onClick={proposeSteps}>
+                {voiceBusy === "steps" ? "Placement des marqueurs…" : "✨ Proposer des marqueurs"}</button>
             </div>
             {toolMsg?.ok && <p className="okm">{toolMsg.ok}</p>}
             {toolMsg?.err && <p className="err">{toolMsg.err}</p>}
@@ -291,12 +315,14 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
                   <div className="thumb">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={scr.thumbUrl} alt={scr.name} />
-                    {el && <div className="hl" style={{ left: `${el.x * 100}%`, top: `${el.y * 100}%`, width: `${el.w * 100}%`, height: `${el.h * 100}%` }} />}
+                    {el && !s.steps.length && <div className="hl" style={{ left: `${el.x * 100}%`, top: `${el.y * 100}%`, width: `${el.w * 100}%`, height: `${el.h * 100}%` }} />}
+                    {s.steps.map((st, k) => { const e2 = scr.elements[st.elementIndex]; return e2 ? (
+                      <span key={k} className="step-dot" style={{ left: `${(e2.x + e2.w / 2) * 100}%`, top: `${(e2.y + e2.h / 2) * 100}%` }}>{k + 1}</span>) : null; })}
                   </div>
                 )}
 
                 <label>Écran</label>
-                <select value={s.assetId} onChange={(e) => update(i, { assetId: e.target.value, elementIndex: null, features: [] })}>
+                <select value={s.assetId} onChange={(e) => update(i, { assetId: e.target.value, elementIndex: null, features: [], steps: [] })}>
                   {screens.map((o) => <option key={o.assetId} value={o.assetId}>{o.name} ({o.filename})</option>)}
                 </select>
 
@@ -319,6 +345,8 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
                   <option value={-1}>Aucune</option>
                   {scr?.elements.map((o) => <option key={o.index} value={o.index}>{o.label} ({o.type})</option>)}
                 </select>
+
+                <StepsEditor steps={s.steps} screen={scr} narration={s.narration} onChange={(steps) => update(i, { steps })} />
 
                 <div className="two">
                   <div>

@@ -40,3 +40,5 @@ label.check{display:flex;gap:8px;align-items:center;font-weight:400;margin:8px 0
 .swatch{width:48px;height:48px;border-radius:50%;border:2px solid var(--line);font-weight:800;font-size:15px;cursor:pointer;padding:0}
 .swatch.on{outline:3px solid var(--pri);outline-offset:2px}
 .voice-box{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.steps{margin-top:6px}.step{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;background:#fafbfd}.step label{margin-top:8px}
+.step-dot{position:absolute;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;background:var(--pri);color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px #fff}
