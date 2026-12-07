@@ -1,6 +1,7 @@
 import React from "react";
 import { interpolate, spring, Easing } from "remotion";
 import type { SequenceT } from "../schemas/storyboard";
+import { MAX_ZOOM, safeScale } from "./layout";
 
 type StepT = NonNullable<SequenceT["steps"]>[number];
 
@@ -22,7 +23,9 @@ export function stepZoom(steps: StepT[], frame: number, fps: number) {
     const [px, py] = center(steps[i - 1]);
     ox = px + (ox - px) * k; oy = py + (oy - py) * k;
   }
-  return { scale: 1 + 0.16 * grow, ox, oy };
+  // +12 % au plus, et jamais au point de couper l'élément actif.
+  const cap = safeScale(ox, oy, steps[i], MAX_ZOOM);
+  return { scale: 1 + (cap - 1) * grow, ox, oy };
 }
 
 /** Calque des marqueurs, dans le repère de l'écran (W × H pixels). */

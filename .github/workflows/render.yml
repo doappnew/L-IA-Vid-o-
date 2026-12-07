@@ -11,6 +11,11 @@ on:
         description: "ID de la demande de rendu (rempli par le site ; laisser vide à la main)"
         required: false
         type: string
+      apercu:
+        description: "Images de contrôle du cadrage seulement (pas de vidéo)"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: render-${{ inputs.project_id }}
@@ -19,6 +24,8 @@ concurrency:
 jobs:
   render:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +42,22 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           PROJECT_ID: ${{ inputs.project_id }}
           RENDER_ID: ${{ inputs.render_id }}
+          PREVIEW: ${{ inputs.apercu }}
         run: node scripts/render-project.mjs
+      # Mode aperçu : images de contrôle publiées sur la branche « apercu-cadrage » et en artefact.
+      - name: Publier les aperçus
+        if: inputs.apercu
+        run: |
+          cd out/apercu
+          git init -q -b apercu-cadrage
+          git config user.name "render-bot"; git config user.email "render-bot@users.noreply.github.com"
+          git add . && git commit -qm "Aperçus du cadrage (${{ inputs.project_id }})"
+          git push -fq "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" apercu-cadrage
+      - uses: actions/upload-artifact@v4
+        if: inputs.apercu
+        with:
+          name: apercu-cadrage
+          path: out/apercu
       # Si le job échoue avant le script (installation…), la demande du site est marquée en échec.
       - name: Signaler l'échec
         if: failure() && inputs.render_id != ''

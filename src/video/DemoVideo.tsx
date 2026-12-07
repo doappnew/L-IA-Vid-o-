@@ -7,32 +7,38 @@ import { StoryboardT, SequenceT, backgroundOf } from "../schemas/storyboard";
 import { accentColor, cssBackground, frameStyle, type BackgroundT } from "../schemas/color";
 import { PhoneFrame } from "./PhoneFrame";
 import { Markers, stepZoom } from "./Markers";
+import { frameLayout, safeScale, FREE_ZOOM, MAX_ZOOM } from "./layout";
 
 const resolve = (src: string) => (src.startsWith("http") ? src : staticFile(src));
 
 const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; bg: BackgroundT; frames: number }> = ({ seq, sb, bg, frames }) => {
   const frame = useCurrentFrame();
-  const { fps, height } = useVideoConfig();
+  const { fps, width, height } = useVideoConfig();
   const p = frame / Math.max(1, frames - 1);
 
   const fadeIn = seq.transition === "none" ? 1 : interpolate(frame, [0, 12], [0, 1], { extrapolateRight: "clamp" });
   const fadeOut = seq.transition === "none" ? 1 : interpolate(frame, [frames - 10, frames], [1, 0], { extrapolateLeft: "clamp" });
   const slideX = seq.transition === "slide" ? interpolate(frame, [0, 14], [120, 0], { extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) }) : 0;
 
+  // Zooms : +12 % au plus ; sans cible, zoom léger (+6 %) pour ne couper aucun bord utile.
   let scale = 1, ty = 0;
-  if (seq.animation === "zoom-in") scale = 1 + 0.12 * p;
-  if (seq.animation === "zoom-out") scale = 1.12 - 0.12 * p;
-  if (seq.animation === "pan-up") { scale = 1.1; ty = -6 * p; }
-  // Zoom ciblé sur la zone mise en évidence
+  if (seq.animation === "zoom-in") scale = 1 + (FREE_ZOOM - 1) * p;
+  if (seq.animation === "zoom-out") scale = FREE_ZOOM - (FREE_ZOOM - 1) * p;
+  if (seq.animation === "pan-up") { scale = FREE_ZOOM; ty = -2.5 * p; }
+  // Zoom ciblé sur la zone mise en évidence, sans jamais la couper.
   const hl = seq.highlight;
-  const origin = hl ? `${(hl.x + hl.w / 2) * 100}% ${(hl.y + hl.h / 2) * 100}%` : "50% 50%";
-  let origin2 = origin;
-  if (hl) scale = 1 + 0.2 * Easing.inOut(Easing.cubic)(Math.min(1, p * 1.6));
+  let origin = "50% 50%";
+  if (hl) {
+    const ox = hl.x + hl.w / 2, oy = hl.y + hl.h / 2;
+    origin = `${ox * 100}% ${oy * 100}%`;
+    scale = 1 + (safeScale(ox, oy, hl, MAX_ZOOM) - 1) * Easing.inOut(Easing.cubic)(Math.min(1, p * 1.6));
+    ty = 0;
+  }
   // Marqueurs : un seul zoom doux, sur le marqueur actif (remplace les autres zooms).
   const steps = seq.steps ?? [];
   if (steps.length) {
     const z = stepZoom(steps, frame, fps);
-    scale = z.scale; ty = 0; origin2 = `${z.ox * 100}% ${z.oy * 100}%`;
+    scale = z.scale; ty = 0; origin = `${z.ox * 100}% ${z.oy * 100}%`;
   }
 
   // Sous-titre affiché selon le temps réel de la voix.
@@ -40,26 +46,27 @@ const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; bg: BackgroundT; frames
   const cue = seq.subtitles?.find((c) => t >= c.start && t < c.end);
 
   const titleSpring = spring({ frame: frame - 6, fps, config: { damping: 18 } });
-  const phoneH = height * 0.86;
-  const screenH = phoneH * (1 - 2 * 0.012), screenW = phoneH * 0.49 - 2 * phoneH * 0.012; // zone d'affichage du cadre
+  // Cadre aux proportions réelles de la capture ; les marqueurs utilisent la taille exacte de l'écran affiché.
+  const L = frameLayout(width, height, seq.media.width, seq.media.height);
+  const screenW = L.screenW, screenH = L.screenH;
   const accent = accentColor(sb.brand.primary, bg);
   const frameLook = frameStyle(bg.colors);
 
   const media = seq.media.type === "image"
-    ? <Img src={resolve(seq.media.src)} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-    : <OffthreadVideo src={resolve(seq.media.src)} style={{ width: "100%", height: "100%", objectFit: "cover" }} muted />;
+    ? <Img src={resolve(seq.media.src)} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
+    : <OffthreadVideo src={resolve(seq.media.src)} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} muted />;
 
   return (
     <AbsoluteFill style={{ opacity: fadeIn * fadeOut, transform: `translateX(${slideX}px)` }}>
-      <AbsoluteFill style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 110, padding: "0 140px" }}>
-        <div style={{ flex: 1, color: bg.textColor, fontFamily: "Inter, Helvetica, Arial, sans-serif",
+      <AbsoluteFill style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 100, padding: "0 120px" }}>
+        <div style={{ flex: 1, minWidth: 0, color: bg.textColor, fontFamily: "Inter, Helvetica, Arial, sans-serif",
           transform: `translateY(${(1 - titleSpring) * 40}px)`, opacity: titleSpring }}>
           <div style={{ width: 70, height: 8, borderRadius: 4, background: accent, marginBottom: 28 }} />
           <div style={{ fontSize: 84, fontWeight: 800, lineHeight: 1.05 }}>{seq.title}</div>
           {seq.caption && <div style={{ fontSize: 38, marginTop: 28, fontWeight: 500, lineHeight: 1.3 }}>{seq.caption}</div>}
         </div>
-        <PhoneFrame height={phoneH} shadow={frameLook.shadow}>
-          <div style={{ width: "100%", height: "100%", transform: `scale(${scale}) translateY(${ty}%)`, transformOrigin: origin2, position: "relative" }}>
+        <PhoneFrame width={L.frameW} height={L.frameH} bezel={L.bezel} shadow={frameLook.shadow}>
+          <div style={{ width: screenW, height: screenH, transform: `scale(${scale}) translateY(${ty}%)`, transformOrigin: origin, position: "relative" }}>
             {media}
             {steps.length > 0 && <Markers steps={steps} frame={frame} fps={fps} W={screenW} H={screenH} color={accent} />}
             {hl && !steps.length && (

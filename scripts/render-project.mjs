@@ -1,13 +1,14 @@
 // Rend la vidéo MP4 1080p d'un projet : storyboard validé + captures + voix depuis Supabase.
 // Variables : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, PROJECT_ID. La clé n'est jamais affichée.
 import { bundle } from "@remotion/bundler";
-import { renderMedia, selectComposition } from "@remotion/renderer";
+import { renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 import path from "node:path";
 import fs from "node:fs";
 
 const URL_ = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const PROJECT = (process.env.PROJECT_ID || "").trim();
+const PREVIEW = process.env.PREVIEW === "true"; // images de contrôle du cadrage, sans vidéo ni écriture en base
 const RENDER_ID = (process.env.RENDER_ID || "").trim(); // demande créée par le site (facultatif)
 if (!URL_ || !KEY) { console.error("Secrets manquants : SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY."); process.exit(1); }
 if (!/^[0-9a-f-]{36}$/i.test(PROJECT)) { console.error("ID de projet invalide."); process.exit(1); }
@@ -22,6 +23,46 @@ async function download(p) {
   const r = await fetch(`${URL_}/storage/v1/object/media/${p.split("/").map(encodeURIComponent).join("/")}`, { headers: H });
   if (!r.ok) throw new Error(`Téléchargement impossible (${r.status}) : ${p}`);
   return Buffer.from(await r.arrayBuffer());
+}
+
+/** Largeur et hauteur réelles d'une image (PNG, JPEG, WebP, GIF), lues dans son en-tête. */
+export function imageSize(b) {
+  if (b.length > 24 && b.readUInt32BE(0) === 0x89504e47) return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
+  if (b.length > 10 && b.toString("ascii", 0, 3) === "GIF") return { width: b.readUInt16LE(6), height: b.readUInt16LE(8) };
+  if (b.length > 30 && b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP") {
+    const c = b.toString("ascii", 12, 16);
+    if (c === "VP8 ") return { width: b.readUInt16LE(26) & 0x3fff, height: b.readUInt16LE(28) & 0x3fff };
+    if (c === "VP8L") { const v = b.readUInt32LE(21); return { width: (v & 0x3fff) + 1, height: ((v >> 14) & 0x3fff) + 1 }; }
+    if (c === "VP8X") return { width: 1 + b.readUIntLE(24, 3), height: 1 + b.readUIntLE(27, 3) };
+  }
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    let o = 2;
+    while (o + 9 < b.length) {
+      if (b[o] !== 0xff) { o++; continue; }
+      const m = b[o + 1];
+      if (m === 0xd8 || (m >= 0xd0 && m <= 0xd7) || m === 0x01 || m === 0xff) { o += m === 0xff ? 1 : 2; continue; }
+      const len = b.readUInt16BE(o + 2);
+      if ((m >= 0xc0 && m <= 0xcf) && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+        let h = b.readUInt16BE(o + 5), w = b.readUInt16BE(o + 7);
+        const orient = jpegOrientation(b);
+        if (orient >= 5 && orient <= 8) [w, h] = [h, w]; // photo pivotée (EXIF) : affichée tournée
+        return { width: w, height: h };
+      }
+      o += 2 + len;
+    }
+  }
+  return null;
+}
+function jpegOrientation(b) {
+  const i = b.indexOf(Buffer.from("Exif\0\0", "binary"));
+  if (i < 0 || i > 65536) return 1;
+  const t = i + 6, le = b.toString("ascii", t, t + 2) === "II";
+  const r16 = (o) => (le ? b.readUInt16LE(o) : b.readUInt16BE(o)), r32 = (o) => (le ? b.readUInt32LE(o) : b.readUInt32BE(o));
+  try {
+    const ifd = t + r32(t + 4), n = r16(ifd);
+    for (let k = 0; k < n; k++) { const e = ifd + 2 + k * 12; if (r16(e) === 0x0112) return r16(e + 8); }
+  } catch {}
+  return 1;
 }
 
 /** Même calcul que web/src/lib/steps.ts (stepStartSec) : position du mot dans les sous-titres synchronisés. */
@@ -55,14 +96,15 @@ if (!sbRow) {
 }
 
 let render;
-if (RENDER_ID) {
+if (PREVIEW) render = { id: "apercu" };
+else if (RENDER_ID) {
   if (!/^[0-9a-f-]{36}$/i.test(RENDER_ID)) { console.error("ID de rendu invalide."); process.exit(1); }
   [render] = await rest(`renders?id=eq.${RENDER_ID}&project_id=eq.${PROJECT}`, { method: "PATCH", body: JSON.stringify({ status: "running", progress: 0, storyboard_id: sbRow.id, error: null }) });
   if (!render) { console.error("Demande de rendu introuvable pour ce projet."); process.exit(1); }
 } else {
   [render] = await rest("renders", { method: "POST", body: JSON.stringify({ project_id: PROJECT, user_id: project.user_id, storyboard_id: sbRow.id, status: "running", progress: 0 }) });
 }
-const update = (fields) => rest(`renders?id=eq.${render.id}`, { method: "PATCH", body: JSON.stringify(fields) });
+const update = (fields) => PREVIEW ? Promise.resolve() : rest(`renders?id=eq.${render.id}`, { method: "PATCH", body: JSON.stringify(fields) });
 
 try {
   const doc = sbRow.content;
@@ -73,7 +115,11 @@ try {
     const img = pathOf.get(s.assetId);
     if (!img) throw new Error(`Scène ${i + 1} : capture introuvable.`);
     const imgName = `scene-${i + 1}${path.extname(img) || ".png"}`;
-    fs.writeFileSync(path.join(pub, imgName), await download(img));
+    const bytes = await download(img);
+    fs.writeFileSync(path.join(pub, imgName), bytes);
+    const size = imageSize(bytes);
+    if (size) console.log(`Scène ${i + 1} : capture ${size.width}×${size.height}`);
+    else console.log(`Scène ${i + 1} : taille de la capture illisible, proportions par défaut.`);
     let audio, subtitles;
     if (s.audio?.storagePath && s.audio.text === (s.narration || "").trim() && !s.audio.defect) {
       const aName = `voix-${i + 1}.wav`;
@@ -84,7 +130,7 @@ try {
     // La voix n'est jamais coupée : la scène dure au moins autant qu'elle.
     const durationSec = Math.max(s.durationSec, audio ? Math.ceil(audio.durationSec * 10) / 10 : 0);
     sequences.push({
-      id: s.id, durationSec, media: { type: "image", src: imgName }, title: s.title,
+      id: s.id, durationSec, media: { type: "image", src: imgName, ...(size ? { width: size.width, height: size.height } : {}) }, title: s.title,
       ...(s.caption ? { caption: s.caption } : {}), ...(s.narration ? { narration: s.narration } : {}),
       animation: s.animation, transition: s.transition,
       ...(s.highlight ? { highlight: { x: s.highlight.x, y: s.highlight.y, w: s.highlight.w, h: s.highlight.h, label: s.highlight.label } } : {}),
@@ -107,6 +153,26 @@ try {
   const bundled = await bundle({ entryPoint: path.join(root, "src/video/index.ts"), publicDir: pub });
   const comp = await selectComposition({ serveUrl: bundled, id: "DemoVideo", inputProps, browserExecutable: process.env.CHROME_PATH || null });
   console.log(`Rendu ${comp.width}x${comp.height}, ${(comp.durationInFrames / comp.fps).toFixed(1)} s`);
+  if (PREVIEW) {
+    // Une image par capture, au moment où le dernier marqueur est affiché (ou au milieu de la scène).
+    const dir = path.join(root, "out", "apercu"); fs.mkdirSync(dir, { recursive: true });
+    const seen = new Set(); let startF = 0;
+    for (const [i, q] of sequences.entries()) {
+      const frames = Math.round(q.durationSec * 30);
+      const key = q.media.src;
+      if (!seen.has(key)) {
+        seen.add(key);
+        const last = q.steps?.length ? q.steps[q.steps.length - 1].startSec + 0.9 : q.durationSec * 0.6;
+        const f = startF + Math.min(frames - 12, Math.round(last * 30));
+        const name = `scene-${String(i + 1).padStart(2, "0")}-${q.media.width ?? "x"}x${q.media.height ?? "x"}.png`;
+        await renderStill({ composition: comp, serveUrl: bundled, inputProps, frame: f, output: path.join(dir, name), browserExecutable: process.env.CHROME_PATH || null });
+        console.log(`Aperçu : ${name}`);
+      }
+      startF += frames;
+    }
+    console.log("OK : aperçus dans out/apercu");
+    process.exit(0);
+  }
   const out = path.join(root, "out", `${render.id}.mp4`);
   let last = 0;
   await renderMedia({

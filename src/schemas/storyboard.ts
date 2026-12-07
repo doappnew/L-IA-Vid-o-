@@ -17,6 +17,9 @@ export const Sequence = z.object({
   media: z.object({
     type: z.enum(["image", "video"]),
     src: z.string(), // chemin dans public/ ou URL signée
+    // Taille réelle de la capture (pixels) : le cadre du téléphone en prend les proportions.
+    width: z.number().int().positive().optional(),
+    height: z.number().int().positive().optional(),
   }),
   title: z.string().max(80),
   caption: z.string().max(160).optional(),
