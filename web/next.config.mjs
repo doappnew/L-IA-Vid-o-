@@ -1,1 +1,1 @@
-export default { reactStrictMode: true };
+export default { reactStrictMode: true, serverExternalPackages: ["ffmpeg-static"] };

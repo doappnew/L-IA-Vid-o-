@@ -39,7 +39,12 @@ export function wavInfo(wav: Uint8Array): { sampleRate: number; channels: number
   throw new Error("Audio WAV sans données.");
 }
 
-const PACE: Record<string, string> = { "0.85": "at a slightly slow, unhurried pace", "1": "at a natural pace", "1.15": "at a slightly brisk pace" };
+// Débit soutenu et naturel (environ 140 mots/min), sans longues pauses.
+const PACE: Record<string, string> = {
+  "0.85": "at a steady conversational pace of about 125 words per minute, with short pauses only",
+  "1": "at a lively, natural conversational pace of about 140 words per minute, like a confident product presenter, with short pauses only",
+  "1.15": "at a brisk, energetic pace of about 155 words per minute, with minimal pauses",
+};
 
 /** Fournisseur Gemini (API generateContent, sortie audio). */
 export const synthesize: Synthesize = async (text, voice, speed, opts = {}) => {

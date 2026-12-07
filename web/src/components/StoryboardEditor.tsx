@@ -5,6 +5,9 @@ import type { StoryboardDocT, EditedSceneT } from "@/lib/storyboard";
 import type { BackgroundT } from "@/lib/color";
 import { BackgroundPicker, withReadableText, type CandidateView } from "./BackgroundPicker";
 import { VOICES, TONES, SPEEDS, DEFAULT_VOICE, durationIssues, type SceneAudioT, type VoiceSettingsT } from "@/lib/voice";
+import { countWords, wordBudget } from "@/lib/pace";
+
+type Proposal = { id: string; before: string; after: string; budget: number; words: number; fits: boolean };
 
 export type ScreenOption = {
   assetId: string; name: string; filename: string; thumbUrl: string | null;
@@ -41,7 +44,45 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
     Object.fromEntries((storyboard?.content.scenes ?? []).map((s) => [s.id, s.audio ?? null])));
   const [urls, setUrls] = useState<Record<string, string | null>>(audioUrls);
   const [voiceBusy, setVoiceBusy] = useState<string>("");
-  const [forceAll, setForceAll] = useState(false); // "all" ou id de scène
+  const [forceAll, setForceAll] = useState(false);
+  const [proposals, setProposals] = useState<Proposal[] | null>(null);
+  const [toolMsg, setToolMsg] = useState<{ ok?: string; err?: string } | null>(null);
+
+  // « Raccourcir les textes » : Gemini propose, l'utilisateur voit l'avant/après puis applique.
+  async function shorten() {
+    setVoiceBusy("shorten"); setToolMsg(null); setProposals(null);
+    const r = await fetch(`/api/projects/${projectId}/shorten`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scenes: scenes.map((s) => ({ id: s.id, narration: s.narration, durationSec: Number(s.durationSec) || 2, assetId: s.assetId })) }),
+    });
+    const j = await r.json().catch(() => ({}));
+    setVoiceBusy("");
+    if (!r.ok) { setToolMsg({ err: j.error ?? "Échec du raccourcissement." }); return; }
+    if (!j.proposals.length) { setToolMsg({ ok: "Tous les textes tiennent déjà dans leur budget de mots." }); return; }
+    setProposals(j.proposals);
+  }
+  function applyProposals() {
+    if (!proposals) return;
+    setScenes((l) => l.map((s) => { const p = proposals.find((x) => x.id === s.id); return p ? { ...s, narration: p.after } : s; }));
+    setDirty(true); setProposals(null);
+    setToolMsg({ ok: "Textes raccourcis. Enregistrez, validez, puis générez la voix des scènes modifiées." });
+  }
+
+  // « Ajuster les durées sur la voix » : durée de scène = durée réelle de la voix + 0,5 s.
+  function fitDurations() {
+    let changed = 0;
+    const next = scenes.map((s) => {
+      const a = audio[s.id];
+      if (!a || a.text !== s.narration.trim()) return s;
+      changed++;
+      return { ...s, durationSec: Math.min(30, Math.max(2, Math.round((a.durationSec + 0.5) * 10) / 10)) };
+    });
+    setScenes(next); setDirty(true);
+    const tot = Math.round(next.reduce((t, s) => t + Number(s.durationSec), 0) * 10) / 10;
+    setToolMsg(tot > target
+      ? { err: `${changed} scène(s) ajustée(s). Total ${tot} s : dépasse la durée demandée (${target} s) de ${(tot - target).toFixed(1)} s. Raccourcissez des textes ou augmentez la durée du projet.` }
+      : { ok: `${changed} scène(s) ajustée(s). Total ${tot} s sur ${target} s demandées. Pensez à enregistrer.` });
+  } // "all" ou id de scène
   const [voiceMsg, setVoiceMsg] = useState<{ ok?: string; err?: string } | null>(null);
   const issues = durationIssues(scenes.map((s) => ({ ...s, durationSec: Number(s.durationSec) || 0, audio: audio[s.id] })), target);
 
@@ -194,6 +235,29 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
             {voiceMsg?.ok && <p className="okm" role="status">{voiceMsg.ok}</p>}
             {voiceMsg?.err && <p className="err" style={{ whiteSpace: "pre-line" }}>{voiceMsg.err}</p>}
             {issues.total && <p className="err">⚠ {issues.total}</p>}
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+              <button type="button" className="btn ghost" disabled={!geminiConfigured || !!voiceBusy || !!busy} onClick={shorten}>
+                {voiceBusy === "shorten" ? "Raccourcissement…" : "✂ Raccourcir les textes"}</button>
+              <button type="button" className="btn ghost" disabled={!!voiceBusy || !!busy} onClick={fitDurations}>⏱ Ajuster les durées sur la voix</button>
+            </div>
+            {toolMsg?.ok && <p className="okm">{toolMsg.ok}</p>}
+            {toolMsg?.err && <p className="err">{toolMsg.err}</p>}
+            {proposals && (
+              <div className="card">
+                <strong>Avant / après ({proposals.length} texte(s))</strong>
+                {proposals.map((p) => (
+                  <div key={p.id} style={{ marginTop: 10 }}>
+                    <div className="mut">Scène {scenes.findIndex((s) => s.id === p.id) + 1} · {p.words} mots / budget {p.budget}{p.fits ? "" : " ⚠ encore trop long"}</div>
+                    <div style={{ textDecoration: "line-through", opacity: .6 }}>{p.before}</div>
+                    <div>{p.after}</div>
+                  </div>
+                ))}
+                <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+                  <button type="button" className="btn" style={{ marginTop: 0 }} onClick={applyProposals}>Appliquer</button>
+                  <button type="button" className="btn ghost" onClick={() => setProposals(null)}>Annuler</button>
+                </div>
+              </div>
+            )}
           </div>
 
           {storyboard.content.warnings.length > 0 && (
@@ -240,7 +304,8 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
                 <label>Sous-titre</label>
                 <input maxLength={160} value={s.caption} onChange={(e) => update(i, { caption: e.target.value })} />
 
-                <label>Texte de la voix off</label>
+                <label>Texte de la voix off <span className={countWords(s.narration) > wordBudget(Number(s.durationSec) || 0) ? "err" : "mut"}>
+                  ({countWords(s.narration)} mots / budget {wordBudget(Number(s.durationSec) || 0)})</span></label>
                 <textarea maxLength={600} value={s.narration} onChange={(e) => update(i, { narration: e.target.value })} />
 
                 <label>Mise en évidence</label>
@@ -281,7 +346,8 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
                   {audio[s.id] ? (
                     <>
                       {urls[s.id] && <audio controls preload="none" src={urls[s.id]!} style={{ width: "100%", marginTop: 8 }} />}
-                      <div className="mut">Durée réelle : {audio[s.id]!.durationSec.toFixed(1)} s · voix {audio[s.id]!.voice}</div>
+                      <div className="mut">Durée réelle : {audio[s.id]!.durationSec.toFixed(1)} s · voix {audio[s.id]!.voice}
+                        {audio[s.id]!.wordsPerSec ? ` · ${audio[s.id]!.wordsPerSec} mots/s` : ""}{audio[s.id]!.tempo && audio[s.id]!.tempo! > 1 ? ` · accélérée ×${audio[s.id]!.tempo}` : ""}</div>
                       {audio[s.id]!.text !== s.narration.trim() && <p className="err">Le texte a changé depuis la génération : régénérez cette scène.</p>}
                       {issues.perScene[i] && <p className="err">⚠ {issues.perScene[i]}</p>}
                       <details><summary className="mut" style={{ cursor: "pointer" }}>Sous-titres ({audio[s.id]!.subtitles.length})</summary>

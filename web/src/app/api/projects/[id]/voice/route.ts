@@ -4,6 +4,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { StoryboardDoc } from "@/lib/storyboard";
 import { synthesize, ttsConfigured, ttsModel } from "@/lib/tts";
 import { VoiceSettings, generateVoices, durationIssues } from "@/lib/voice";
+import { tightenVoice } from "@/lib/audio-fx";
 
 export const maxDuration = 300;
 const Body = z.object({ storyboardId: z.string().uuid(), sceneId: z.string().max(40).optional(), force: z.boolean().default(false), settings: VoiceSettings });
@@ -30,7 +31,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const { audio, errors } = await generateVoices({
     scenes: doc.data.scenes, only: body.data.sceneId, force: body.data.force, settings: body.data.settings, language: project.language,
-    userId: auth.user.id, projectId: id, model: ttsModel(), synth: synthesize,
+    userId: auth.user.id, projectId: id, model: ttsModel(), synth: synthesize, tighten: tightenVoice,
     store: {
       async save(path, wav) {
         const { error } = await sb.storage.from("media").upload(path, new Blob([Buffer.from(wav)], { type: "audio/wav" }), { contentType: "audio/wav", upsert: false });

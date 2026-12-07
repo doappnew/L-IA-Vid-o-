@@ -7,6 +7,7 @@ import { StoryboardDoc } from "@/lib/storyboard";
 import { MediaManager, type AssetRow } from "@/components/MediaManager";
 import { StoryboardEditor, type ScreenOption, type StoryboardRow } from "@/components/StoryboardEditor";
 import { BrandColors } from "@/components/BrandColors";
+import { ProjectDuration } from "@/components/ProjectDuration";
 import { backgroundCandidates } from "@/lib/background";
 import { Palette } from "@/lib/palette";
 import { DEFAULT_BRAND } from "@/lib/color";
@@ -65,6 +66,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         {p.description && <p>{p.description}</p>}
         {p.objective && <p><strong>Objectif :</strong> {p.objective}</p>}
         {p.prompt && <p><strong>Demande :</strong> {p.prompt}</p>}
+        <ProjectDuration projectId={id} value={p.duration_sec} />
       </div>
       <BrandColors projectId={id} primary={p.brand_primary} secondary={p.brand_secondary} />
       <MediaManager projectId={id} assets={(assets ?? []) as AssetRow[]} geminiConfigured={geminiConfigured()} />

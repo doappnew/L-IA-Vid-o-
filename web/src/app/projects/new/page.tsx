@@ -3,13 +3,14 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { DURATIONS, durationLabel } from "@/lib/pace";
 
 const Form = z.object({
   name: z.string().trim().min(1, "Donnez un nom au projet").max(120),
   description: z.string().trim().max(2000),
   objective: z.string().trim().max(500),
   prompt: z.string().trim().max(4000),
-  duration_sec: z.union([z.literal(30), z.literal(60), z.literal(90)]),
+  duration_sec: z.number().refine((d) => (DURATIONS as readonly number[]).includes(d), "Durée invalide"),
   language: z.enum(["fr", "en", "es", "pt", "ar"]),
   style: z.enum(["corporate-premium", "tech-moderne", "minimaliste", "elegant-international", "publicite", "tutoriel"]),
   brand_primary: z.string().regex(/^#[0-9a-f]{6}$/i, "Couleur de marque invalide").nullable(),
@@ -54,7 +55,7 @@ export default function NewProject() {
         <textarea id="prompt" name="prompt" placeholder="Ex : présentation moderne, smartphone au centre, zooms sur les fonctionnalités, voix féminine française…" />
         <label htmlFor="duration_sec">Durée</label>
         <select id="duration_sec" name="duration_sec" defaultValue="60">
-          <option value="30">30 secondes</option><option value="60">60 secondes</option><option value="90">90 secondes</option>
+          {DURATIONS.map((d) => <option key={d} value={d}>{durationLabel(d)}</option>)}
         </select>
         <label htmlFor="language">Langue</label>
         <select id="language" name="language" defaultValue="fr">

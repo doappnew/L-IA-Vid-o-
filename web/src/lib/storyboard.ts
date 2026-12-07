@@ -14,7 +14,7 @@ export const TRANSITIONS = ["none", "fade", "slide"] as const;
 export const STYLES = ["corporate-premium", "tech-moderne", "minimaliste", "elegant-international", "publicite", "tutoriel"] as const;
 
 export const MIN_SCENE = 2;
-export const MAX_SCENE = 20;
+export const MAX_SCENE = 30;
 export const MAX_SCENES = 30;
 
 export const Highlight = z.object({

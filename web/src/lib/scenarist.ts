@@ -7,6 +7,7 @@ import {
 } from "./storyboard";
 import { pickCandidate, LEGACY_BACKGROUND, type Candidate } from "./background";
 import type { BackgroundT } from "./color";
+import { TARGET_WPS, countWords, wordBudget } from "./pace";
 
 export type ProjectBrief = {
   name: string; description: string; objective: string; prompt: string;
@@ -78,7 +79,7 @@ Règles strictes :
 - Si la demande de l'utilisateur réclame quelque chose d'absent des écrans, ne l'invente pas : explique-le dans "warnings".
 - Si les captures ne suffisent pas à remplir la durée, fais une vidéo plus courte plutôt que de broder, et signale-le dans "warnings".
 - Durée de chaque scène entre ${MIN_SCENE} et ${MAX_SCENE} secondes ; total inférieur ou égal à la durée demandée.
-- Narration : phrases naturelles, environ 2,5 mots par seconde de scène, dans la langue demandée.
+- Narration : phrases naturelles dans la langue demandée, AU PLUS ${TARGET_WPS} mots par seconde de scène (budget strict : une scène de 6 s = 13 mots maximum). Compte les mots.
 - Titre : 80 caractères maximum. Sous-titre (caption) : 160 caractères maximum.
 - Ordre logique : présentation, parcours principal, conclusion sur l'objectif.
 Tu es aussi Directeur artistique : choisis le fond de la vidéo ("background.candidate") parmi les candidats numérotés fournis,
@@ -172,6 +173,10 @@ export function buildStoryboard(raw: RawStoryboardT, screens: Screen[], p: Proje
     }
     warnings.push(`Durées ajustées : l'IA proposait ${total} s pour ${target} s demandées.`);
   }
+  scenes.forEach((s, i) => {
+    const n = countWords(s.narration), max = wordBudget(s.durationSec);
+    if (n > max) warnings.push(`Scène ${i + 1} : voix off de ${n} mots pour un budget de ${max} (${s.durationSec} s). Utilisez « Raccourcir les textes ».`);
+  });
   total = totalDuration(scenes);
   if (total < target * 0.6)
     warnings.push(`La vidéo dure ${total} s sur ${target} s demandées : ajoutez des captures pour une vidéo plus complète.`);
@@ -216,4 +221,44 @@ export async function chooseBackground(p: ProjectBrief, screens: Screen[], cands
   if (!out.success) throw new Error("Réponse du Directeur artistique mal formée, réessayez.");
   const warnings: string[] = [];
   return { background: pickCandidate(cands, out.data.candidate, out.data.rationale.trim(), warnings), warnings };
+}
+
+// ---------- « Raccourcir les textes » ----------
+const SHORTEN_SYSTEM = `Tu raccourcis des textes de voix off de vidéo de démonstration.
+Règles strictes :
+- Chaque nouveau texte doit compter AU PLUS le nombre de mots indiqué ("maxWords"). Compte les mots.
+- Garde le sens et la langue d'origine. Garde seulement des informations déjà présentes dans le texte d'origine
+  ou dans l'analyse de l'écran. N'invente jamais de fonctionnalité, de bouton, de chiffre ni de page.
+- Phrases naturelles, faciles à dire à voix haute.`;
+const SHORTEN_SCHEMA = {
+  type: "object",
+  properties: { rewrites: { type: "array", items: { type: "object", properties: { number: { type: "integer" }, narration: { type: "string" } }, required: ["number", "narration"] } } },
+  required: ["rewrites"],
+} as const;
+const Shortened = z.object({ rewrites: z.array(z.object({ number: z.number().int(), narration: z.string() })) });
+
+export type ShortenProposal = { id: string; before: string; after: string; budget: number; words: number; fits: boolean };
+
+/** Propose une version raccourcie de chaque narration qui dépasse son budget de mots. Rien n'est enregistré ici. */
+export async function shortenNarrations(
+  scenes: { id: string; narration: string; durationSec: number; assetId: string }[], screens: Screen[], language: string,
+): Promise<ShortenProposal[]> {
+  const byId = new Map(screens.map((s) => [s.assetId, s]));
+  const over = scenes.map((s, i) => ({ ...s, number: i + 1, budget: wordBudget(s.durationSec), words: countWords(s.narration) }))
+    .filter((s) => s.words > s.budget);
+  if (!over.length) return [];
+  const data = over.map((s) => {
+    const a = byId.get(s.assetId)?.analysis;
+    return { number: s.number, maxWords: s.budget, text: s.narration, screen: a ? { name: a.screenName, features: a.features, visibleTexts: a.visibleTexts } : null };
+  });
+  const out = Shortened.safeParse(await geminiJSON({
+    system: SHORTEN_SYSTEM, schema: SHORTEN_SCHEMA, temperature: 0.3,
+    parts: [{ text: `Langue : ${LANG[language] ?? language}.\nTextes à raccourcir :\n${JSON.stringify(data, null, 1)}` }],
+  }));
+  if (!out.success) throw new Error("Réponse mal formée, réessayez.");
+  return over.map((s) => {
+    const after = (out.data.rewrites.find((r) => r.number === s.number)?.narration ?? "").trim().slice(0, 600);
+    const words = countWords(after);
+    return { id: s.id, before: s.narration, after: after || s.narration, budget: s.budget, words: after ? words : s.words, fits: !!after && words <= s.budget };
+  });
 }

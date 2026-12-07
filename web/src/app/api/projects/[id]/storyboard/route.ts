@@ -57,7 +57,8 @@ export async function PUT(req: Request, { params }: Ctx) {
   if (!prev.success) return NextResponse.json({ error: "Storyboard enregistré illisible : régénérez-le." }, { status: 409 });
 
   let result;
-  try { result = applyEdits(prev.data, body.data.scenes, l.screens, body.data.background); }
+  // La durée demandée suit le projet (elle peut avoir été modifiée depuis la génération).
+  try { result = applyEdits({ ...prev.data, targetDurationSec: l.project.duration_sec }, body.data.scenes, l.screens, body.data.background); }
   catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : "Données invalides." }, { status: 400 }); }
 
   const notes = [...result.notes];

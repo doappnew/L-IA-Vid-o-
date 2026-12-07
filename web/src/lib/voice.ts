@@ -35,6 +35,8 @@ export const SceneAudio = z.object({
   text: z.string(), // texte réellement lu (pour savoir si la narration a changé depuis)
   voice: z.string(), tone: z.string(), speed: z.number(),
   model: z.string(),
+  tempo: z.number().optional(), // accélération appliquée (1 = aucune)
+  wordsPerSec: z.number().optional(), // débit final mesuré
   subtitles: z.array(Cue),
   generatedAt: z.string(),
 });
@@ -52,6 +54,8 @@ export function durationIssues(scenes: { durationSec: number; narration: string;
   return { perScene, total };
 }
 
+export type Tighten = (wav: Uint8Array, text: string) => Promise<{ wav: Uint8Array; durationSec: number; tempo: number; wordsPerSec: number }>;
+
 export type VoiceStore = {
   save(path: string, wav: Uint8Array): Promise<void>;
   insertAsset(row: { storage_path: string; filename: string; size_bytes: number }): Promise<string>; // renvoie l'id
@@ -66,6 +70,7 @@ export async function generateVoices(input: {
   pauseMs?: number; // pause entre deux demandes (quota Gemini), 5 s par défaut
   settings: VoiceSettingsT; language: string; userId: string; projectId: string; model: string;
   synth: Synthesize; store: VoiceStore; uuid?: () => string;
+  tighten?: Tighten; // post-traitement (silences, accélération) ; absent = audio brut
 }): Promise<{ audio: Map<string, SceneAudioT>; errors: string[] }> {
   const uuid = input.uuid ?? (() => crypto.randomUUID());
   const audio = new Map<string, SceneAudioT>(); const errors: string[] = [];
@@ -73,12 +78,13 @@ export async function generateVoices(input: {
   let calls = 0;
   for (const [i, s] of input.scenes.entries()) {
     if (input.only && s.id !== input.only) continue;
-    if (!input.only && !input.force && s.audio) continue; // déjà générée : conservée
     const text = s.narration.trim();
+    if (!input.only && !input.force && s.audio && s.audio.text === text) continue; // texte inchangé : voix conservée
     if (!text) { if (input.only) errors.push(`Scène ${i + 1} : aucun texte de voix off.`); continue; }
     if (calls++ > 0 && pause > 0) await new Promise((r) => setTimeout(r, pause)); // une scène à la fois
     try {
-      const r = await input.synth(text, input.settings.voice, input.settings.speed, { tone: TONES[input.settings.tone as keyof typeof TONES], language: input.language });
+      const raw = await input.synth(text, input.settings.voice, input.settings.speed, { tone: TONES[input.settings.tone as keyof typeof TONES], language: input.language });
+      const r = input.tighten ? await input.tighten(raw.wav, text) : { ...raw, tempo: 1, wordsPerSec: Math.round((text.split(/\s+/).length / raw.durationSec) * 100) / 100 };
       const path = `${input.userId}/${input.projectId}/voix-${s.id}-${uuid()}.wav`;
       await input.store.save(path, r.wav);
       const assetId = await input.store.insertAsset({ storage_path: path, filename: `voix-scene-${i + 1}.wav`, size_bytes: r.wav.length });
@@ -86,6 +92,7 @@ export async function generateVoices(input: {
       audio.set(s.id, {
         assetId, storagePath: path, durationSec: Math.round(r.durationSec * 100) / 100, text,
         voice: input.settings.voice, tone: input.settings.tone, speed: input.settings.speed, model: input.model,
+        tempo: r.tempo, wordsPerSec: r.wordsPerSec,
         subtitles: buildCues(text, r.durationSec), generatedAt: new Date().toISOString(),
       });
     } catch (e) {
