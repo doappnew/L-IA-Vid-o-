@@ -31,7 +31,7 @@ export const Sequence = z.object({
   audio: z.object({ src: z.string(), durationSec: z.number().positive() }).optional(),
   subtitles: z.array(z.object({ start: z.number().min(0), end: z.number().min(0), text: z.string() })).optional(),
   // Côté du téléphone : auto (alternance), left, right. Absent = auto.
-  layout: z.enum(["auto", "left", "right"]).default("auto"),
+  layout: z.enum(["auto", "left", "right", "center"]).default("auto"),
   // Marqueurs de démonstration (zones issues de l'analyse), déclenchés à startSec selon la voix.
   steps: z.array(z.object({
     x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().min(0).max(1), h: z.number().min(0).max(1),

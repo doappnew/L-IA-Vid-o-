@@ -18,15 +18,13 @@ const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; bg: BackgroundT; frames
 
   const fadeIn = seq.transition === "none" ? 1 : interpolate(frame, [0, 12], [0, 1], { extrapolateRight: "clamp" });
   const fadeOut = seq.transition === "none" ? 1 : interpolate(frame, [frames - 10, frames], [1, 0], { extrapolateLeft: "clamp" });
-  // Alternance : scènes impaires téléphone à droite, paires à gauche (sauf choix explicite).
+  // Alternance : scènes impaires téléphone à droite (x = 1400), paires à gauche (x = 520), sauf choix explicite.
   const side = phoneSide(seq.layout, index);
-  const dir = side === "right" ? 1 : -1; // le glissement d'entrée vient du côté du téléphone
-  const slideX = seq.transition === "slide" ? dir * interpolate(frame, [0, 14], [120, 0], { extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) }) : 0;
-  // Entrée du téléphone : léger rebond et petite rotation (2,5°) qui se corrige.
-  const enter = spring({ frame, fps, config: { damping: 9, stiffness: 120, mass: 0.7 } });
-  const phoneScale = 0.94 + 0.06 * enter;
-  const phoneRot = dir * 2.5 * (1 - enter);
-  const phoneY = (1 - enter) * 30;
+  const dir = side === "left" ? -1 : 1; // le glissement d'entrée vient du côté du téléphone
+  // Entrée du téléphone : glissement avec léger rebond et petite rotation qui se corrige.
+  const enter = spring({ frame, fps, config: { damping: 11, stiffness: 110, mass: 0.7 } });
+  const phoneX = dir * 160 * (1 - enter);
+  const phoneRot = (side === "center" ? 0 : dir) * 2.5 * (1 - enter);
 
   // Zooms : +12 % au plus ; sans cible, zoom léger (+6 %) pour ne couper aucun bord utile.
   let scale = 1, ty = 0;
@@ -55,7 +53,7 @@ const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; bg: BackgroundT; frames
 
   const titleSpring = spring({ frame: frame - 6, fps, config: { damping: 18 } });
   // Cadre aux proportions réelles de la capture ; les marqueurs utilisent la taille exacte de l'écran affiché.
-  const L = frameLayout(width, height, seq.media.width, seq.media.height);
+  const L = frameLayout(width, height, seq.media.width, seq.media.height, side);
   const screenW = L.screenW, screenH = L.screenH;
   const accent = accentColor(sb.brand.primary, bg);
   const frameLook = frameStyle(bg.colors);
@@ -64,17 +62,25 @@ const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; bg: BackgroundT; frames
     ? <Img src={resolve(seq.media.src)} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
     : <OffthreadVideo src={resolve(seq.media.src)} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} muted />;
 
+  // Colonne du titre : de l'autre côté du téléphone (à gauche pour « center »).
+  const gap = 80 * (width / 1920), edge = 120 * (width / 1920);
+  const col = side === "left"
+    ? { left: L.frameLeft + L.frameW + gap, right: edge }
+    : { left: edge, right: width - L.frameLeft + gap };
+
   return (
-    <AbsoluteFill style={{ opacity: fadeIn * fadeOut, transform: `translateX(${slideX}px)` }}>
-      <AbsoluteFill style={{ flexDirection: side === "right" ? "row" : "row-reverse", alignItems: "center", justifyContent: "center", gap: 100, padding: "0 120px" }}>
-        <div style={{ flex: 1, minWidth: 0, color: bg.textColor, fontFamily: "Inter, Helvetica, Arial, sans-serif",
-          transform: `translateY(${(1 - titleSpring) * 40}px)`, opacity: titleSpring }}>
-          <div style={{ width: 70, height: 8, borderRadius: 4, background: accent, marginBottom: 28 }} />
-          <div style={{ fontSize: 84, fontWeight: 800, lineHeight: 1.05 }}>{seq.title}</div>
-          {seq.caption && <div style={{ fontSize: 38, marginTop: 28, fontWeight: 500, lineHeight: 1.3 }}>{seq.caption}</div>}
-        </div>
-        <div style={{ flex: "none", transform: `translateY(${phoneY}px) scale(${phoneScale}) rotate(${phoneRot}deg)` }}>
-        <PhoneFrame width={L.frameW} height={L.frameH} rim={L.rim} bezel={L.bezel} button={L.button} shadow={frameLook.shadow} glare={frameLook.glare} light={frameLook.light}>
+    <AbsoluteFill style={{ opacity: fadeIn * fadeOut }}>
+      <div style={{ position: "absolute", top: 0, bottom: 0, left: col.left, right: col.right, display: "flex", flexDirection: "column", justifyContent: "center",
+        color: bg.textColor, fontFamily: "Inter, Helvetica, Arial, sans-serif", transform: `translateY(${(1 - titleSpring) * 40}px)`, opacity: titleSpring }}>
+        <div style={{ width: 70, height: 8, borderRadius: 4, background: accent, marginBottom: 28 }} />
+        <div style={{ fontSize: side === "center" ? 64 : 84, fontWeight: 800, lineHeight: 1.05 }}>{seq.title}</div>
+        {seq.caption && <div style={{ fontSize: side === "center" ? 32 : 38, marginTop: 28, fontWeight: 500, lineHeight: 1.3 }}>{seq.caption}</div>}
+      </div>
+      {/* Téléphone : centre horizontal exact (1400 / 520 / 960 px), centré verticalement */}
+      <div style={{ position: "absolute", left: L.frameLeft, top: L.frameTop, width: L.frameW, height: L.frameH,
+        transform: `translateX(${phoneX}px) rotate(${phoneRot}deg)` }}>
+        <PhoneFrame screenW={screenW} screenH={screenH} rim={L.rim} bezel={L.bezel} button={L.button} screenRadius={L.screenRadius}
+          shadow={frameLook.shadow} glare={frameLook.glare} light={frameLook.light}>
           <div style={{ width: screenW, height: screenH, transform: `scale(${scale}) translateY(${ty}%)`, transformOrigin: origin, position: "relative" }}>
             {media}
             {steps.length > 0 && <Markers steps={steps} frame={frame} fps={fps} W={screenW} H={screenH} color={accent} />}
@@ -89,12 +95,11 @@ const Scene: React.FC<{ seq: SequenceT; sb: StoryboardT; bg: BackgroundT; frames
             )}
           </div>
         </PhoneFrame>
-        </div>
-      </AbsoluteFill>
+      </div>
       {seq.audio && <Audio src={resolve(seq.audio.src)} />}
       {cue && (
         // Sous-titres en bas, centrés dans la colonne de texte : ils ne recouvrent jamais la capture.
-        <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: 56, ...(side === "right" ? { paddingLeft: 120, paddingRight: L.frameW + 120 + 100 } : { paddingRight: 120, paddingLeft: L.frameW + 120 + 100 }) }}>
+        <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: 56, paddingLeft: col.left, paddingRight: col.right }}>
           <div style={{ maxWidth: "100%", padding: "14px 28px", borderRadius: 14, background: "rgba(0,0,0,.72)", color: "#FFFFFF",
             fontFamily: "Inter, Helvetica, Arial, sans-serif", fontSize: 40, fontWeight: 600, lineHeight: 1.25, textAlign: "center" }}>
             {cue.text}

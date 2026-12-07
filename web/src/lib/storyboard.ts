@@ -14,7 +14,7 @@ export const ANIMATIONS = ["none", "zoom-in", "zoom-out", "pan-up"] as const;
 export const TRANSITIONS = ["none", "fade", "slide"] as const;
 export const STYLES = ["corporate-premium", "tech-moderne", "minimaliste", "elegant-international", "publicite", "tutoriel"] as const;
 
-export const LAYOUTS = ["auto", "left", "right"] as const; // côté du téléphone ; auto = alternance
+export const LAYOUTS = ["auto", "left", "right", "center"] as const; // côté du téléphone ; auto = alternance
 
 export const MIN_SCENE = 2;
 export const MAX_SCENE = 30;

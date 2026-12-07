@@ -352,6 +352,7 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
                   <option value="auto">Automatique (alternance : {i % 2 === 0 ? "à droite" : "à gauche"})</option>
                   <option value="right">Téléphone à droite, titre à gauche</option>
                   <option value="left">Téléphone à gauche, titre à droite</option>
+                  <option value="center">Téléphone au centre</option>
                 </select>
 
                 <StepsEditor steps={s.steps} screen={scr} narration={s.narration} onChange={(steps) => update(i, { steps })} />

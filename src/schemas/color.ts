@@ -123,8 +123,8 @@ export function legacyBackground(brand: { primary: string; secondary: string } =
 export function frameStyle(colors: string[]) {
   const light = isLight(colors);
   return light
-    ? { light, shadow: "0 30px 90px rgba(15,23,42,.30), 0 0 0 2px rgba(15,23,42,.22)", glare: "rgba(15,23,42,.10)" }
-    : { light, shadow: "0 40px 120px rgba(0,0,0,.60), 0 0 0 3px rgba(255,255,255,.24)", glare: "rgba(255,255,255,.06)" };
+    ? { light, shadow: "0 30px 90px rgba(15,23,42,.30), 0 0 22px rgba(15,23,42,.16)", glare: "rgba(15,23,42,.10)" }
+    : { light, shadow: "0 40px 120px rgba(0,0,0,.60), 0 0 28px rgba(255,255,255,.16)", glare: "rgba(255,255,255,.06)" };
 }
 
 /** Couleur de la barre d'accent : la couleur de marque si elle se voit sur le fond (≥ 3:1), sinon la couleur du texte. */

@@ -2,6 +2,7 @@
 // Variables : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, PROJECT_ID. La clé n'est jamais affichée.
 import { bundle } from "@remotion/bundler";
 import { renderMedia, renderStill, selectComposition } from "@remotion/renderer";
+import { checkLayout, report } from "./check-layout.mjs";
 import path from "node:path";
 import fs from "node:fs";
 
@@ -132,7 +133,7 @@ try {
     sequences.push({
       id: s.id, durationSec, media: { type: "image", src: imgName, ...(size ? { width: size.width, height: size.height } : {}) }, title: s.title,
       ...(s.caption ? { caption: s.caption } : {}), ...(s.narration ? { narration: s.narration } : {}),
-      animation: s.animation, transition: s.transition, layout: ["left", "right"].includes(s.layout) ? s.layout : "auto",
+      animation: s.animation, transition: s.transition, layout: ["left", "right", "center"].includes(s.layout) ? s.layout : "auto",
       ...(s.highlight ? { highlight: { x: s.highlight.x, y: s.highlight.y, w: s.highlight.w, h: s.highlight.h, label: s.highlight.label } } : {}),
       ...(audio ? { audio, subtitles } : {}),
       ...(s.steps?.length ? { steps: s.steps.slice(0, 4).map((st, k) => ({
@@ -158,7 +159,7 @@ try {
     const dir = path.join(root, "out", "apercu"); fs.mkdirSync(dir, { recursive: true });
     // Une image par scène (côté automatique) + la même capture avec le téléphone de l'autre côté, une fois par forme.
     const shapes = new Set(); let startF = 0;
-    const sideOf = (q, i) => (q.layout === "left" || q.layout === "right" ? q.layout : i % 2 === 0 ? "right" : "left");
+    const sideOf = (q, i) => (["left", "right", "center"].includes(q.layout) ? q.layout : i % 2 === 0 ? "right" : "left");
     for (const [i, q] of sequences.entries()) {
       const frames = Math.round(q.durationSec * 30);
       const last = q.steps?.length ? q.steps[q.steps.length - 1].startSec + 0.9 : q.durationSec * 0.6;
@@ -175,11 +176,17 @@ try {
       await shot(inputProps, side);
       if (!shapes.has(shape)) {
         shapes.add(shape);
-        const other = side === "right" ? "left" : "right";
+        const other = side === "left" ? "right" : "left";
         await shot({ ...inputProps, sequences: sequences.map((x, k) => (k === i ? { ...x, layout: other } : x)) }, other);
       }
       startF += frames;
     }
+    // Mesures au pixel pour chaque forme réelle de capture, téléphone à droite et à gauche (tolérance 2 px).
+    const res = await checkLayout([...shapes].filter((x) => !x.includes("x") || /^\d+x\d+$/.test(x)), ["right", "left"], path.join(root, "out", "controle-cadrage"));
+    const txt = report(res);
+    fs.writeFileSync(path.join(dir, "mesures.txt"), txt + "\n");
+    console.log(txt);
+    if (res.some((r) => !r.ok)) { console.error("Cadrage hors tolérance (2 px)."); process.exit(1); }
     console.log("OK : aperçus dans out/apercu");
     process.exit(0);
   }

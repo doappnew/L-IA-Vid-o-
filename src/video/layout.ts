@@ -1,23 +1,32 @@
-// Cadrage des captures : le cadre du téléphone prend les proportions RÉELLES de la capture
-// (affichée en entier, objectFit contain), dans une zone plafonnée à 86 % de la hauteur
-// et 42 % de la largeur de la vidéo. Le zoom ne coupe jamais l'élément visé.
+// Cadrage des captures, en pixels de référence pour une vidéo 1920 × 1080 (mis à l'échelle sinon) :
+// - écran (la capture) : 1010 px de haut, largeur = 1010 × ratio réel ; jamais plus de 640 px de large
+//   (la hauteur est alors réduite pour garder les proportions) ; coins de 50 px ; objectFit contain ;
+// - cadre : bordure de 24 px autour de l'écran (contour métallique + bordure noire), centré verticalement ;
+// - centre horizontal du téléphone : 1400 px (droite), 520 px (gauche), 960 px (centre).
 
-export const MAX_H = 0.86, MAX_W = 0.42, BEZEL = 0.016, RIM = 0.006, BUTTON = 0.006, MAX_ZOOM = 1.12, FREE_ZOOM = 1.06;
-export const DEFAULT_ASPECT = 9 / 19.5; // si la taille de la capture est inconnue
+export const REF_W = 1920, REF_H = 1080;
+export const SCREEN_H = 1010, SCREEN_MAX_W = 640, BORDER = 24, RIM = 6, SCREEN_RADIUS = 50, BUTTON = 4;
+export const CENTER_X = { right: 1400, left: 520, center: 960 } as const;
+export const MAX_ZOOM = 1.12, FREE_ZOOM = 1.06;
+export const DEFAULT_ASPECT = 9 / 20; // si la taille de la capture est inconnue
 
 export type Box = { x: number; y: number; w: number; h: number };
+export type Side = keyof typeof CENTER_X;
 
-/** Taille du cadre (avec bordure) et de la zone d'affichage, en pixels de la vidéo. */
-export function frameLayout(videoW: number, videoH: number, mediaW?: number, mediaH?: number) {
+/** Position et tailles exactes du téléphone (pixels de la vidéo). */
+export function frameLayout(videoW: number, videoH: number, mediaW?: number, mediaH?: number, side: Side = "right") {
+  const k = videoH / REF_H, kx = videoW / REF_W;
   const aspect = mediaW && mediaH && mediaW > 0 && mediaH > 0 ? mediaW / mediaH : DEFAULT_ASPECT;
-  // Contour métallique (rim) + bordure noire intérieure (bezel) ; boutons latéraux en saillie.
-  const unit = videoH * MAX_H;
-  const rim = Math.max(3, Math.round(unit * RIM)), bezel = Math.max(6, Math.round(unit * BEZEL)), button = Math.max(3, Math.round(unit * BUTTON));
-  const border = rim + bezel;
-  const maxScreenH = videoH * MAX_H - 2 * border, maxScreenW = videoW * MAX_W - 2 * border - 2 * button;
-  let screenH = maxScreenH, screenW = screenH * aspect;
-  if (screenW > maxScreenW) { screenW = maxScreenW; screenH = screenW / aspect; }
-  return { aspect, rim, bezel, button, screenW, screenH, frameW: screenW + 2 * border, frameH: screenH + 2 * border };
+  let screenH = SCREEN_H * k, screenW = screenH * aspect;
+  if (screenW > SCREEN_MAX_W * k) { screenW = SCREEN_MAX_W * k; screenH = screenW / aspect; }
+  const border = BORDER * k, rim = RIM * k, bezel = border - rim;
+  const frameW = screenW + 2 * border, frameH = screenH + 2 * border;
+  const centerX = CENTER_X[side] * kx;
+  return {
+    aspect, border, rim, bezel, button: BUTTON * k, screenRadius: SCREEN_RADIUS * k,
+    screenW, screenH, frameW, frameH, centerX,
+    frameLeft: centerX - frameW / 2, frameTop: (videoH - frameH) / 2,
+  };
 }
 
 /**
@@ -38,6 +47,6 @@ export function safeScale(ox: number, oy: number, keep: Box | null, cap = MAX_ZO
 }
 
 /** Côté du téléphone : « auto » alterne (scènes impaires à droite, paires à gauche). */
-export type LayoutChoice = "auto" | "left" | "right";
-export const phoneSide = (layout: LayoutChoice | undefined, index: number): "left" | "right" =>
-  layout === "left" || layout === "right" ? layout : index % 2 === 0 ? "right" : "left";
+export type LayoutChoice = "auto" | "left" | "right" | "center";
+export const phoneSide = (layout: LayoutChoice | undefined, index: number): Side =>
+  layout === "left" || layout === "right" || layout === "center" ? layout : index % 2 === 0 ? "right" : "left";

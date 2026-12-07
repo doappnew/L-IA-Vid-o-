@@ -1,13 +1,16 @@
 import { frameLayout, safeScale, MAX_ZOOM } from "../../src/video/layout";
 const ok = (n: string, c: boolean, x = "") => { console.log(c ? "OK   " : "ÉCHEC", n, x); if (!c) process.exitCode = 1; };
 const near = (a: number, b: number, e = 0.01) => Math.abs(a - b) < e;
-for (const [w, h] of [[1080, 2400], [1170, 2532], [720, 1600], [1280, 800], [1000, 1000], [1920, 1080]]) {
-  const L = frameLayout(1920, 1080, w, h);
-  ok(`${w}×${h} : proportions réelles conservées`, near(L.screenW / L.screenH, w / h, 0.002));
-  ok(`${w}×${h} : hauteur ≤ 86 %, largeur ≤ 42 %`, L.frameH <= 1080 * 0.86 + 0.5 && L.frameW <= 1920 * 0.42 + 0.5, `(${Math.round(L.frameW)}×${Math.round(L.frameH)})`);
-  ok(`${w}×${h} : une des deux limites atteinte`, near(L.frameH, 1080 * 0.86, 1) || near(L.frameW + 2 * L.button, 1920 * 0.42, 1));
+// Dimensions exactes (pixels, vidéo 1920 × 1080)
+for (const [w, h, side, sw, sh, cx] of [[900, 2000, "right", 454.5, 1010, 1400], [1080, 1921, "left", 567.8, 1010, 520], [1280, 800, "center", 640, 400, 960], [1000, 1000, "right", 640, 640, 1400]] as const) {
+  const L = frameLayout(1920, 1080, w, h, side);
+  ok(`${w}×${h} : écran ${sw} × ${sh}`, near(L.screenW, sw, 0.1) && near(L.screenH, sh, 0.1), `(${L.screenW.toFixed(1)} × ${L.screenH.toFixed(1)})`);
+  ok(`${w}×${h} : bordure 24 px, cadre ${sw + 48} × ${sh + 48}`, L.border === 24 && near(L.frameW, sw + 48, 0.1) && near(L.frameH, sh + 48, 0.1));
+  ok(`${w}×${h} : centré verticalement, centre x = ${cx}`, near(L.frameTop, (1080 - sh - 48) / 2, 0.01) && near(L.frameLeft + L.frameW / 2, cx, 0.01));
+  ok(`${w}×${h} : largeur d'écran ≤ 640`, L.screenW <= 640 + 1e-9);
 }
-ok("taille inconnue : proportions de téléphone par défaut", near(frameLayout(1920, 1080).aspect, 9 / 19.5));
+ok("9:20 → 454 × 1010, cadre 502 × 1058, marge 11", (() => { const L = frameLayout(1920, 1080, 9, 20); return near(L.screenW, 454.5, 0.01) && near(L.frameH, 1058, 0.01) && near(L.frameTop, 11, 0.01); })());
+ok("taille inconnue : proportions 9:20 par défaut", near(frameLayout(1920, 1080).aspect, 9 / 20));
 // Zoom : +12 % maximum, élément visé jamais coupé
 const vis = (s: number, ox: number, oy: number) => ({ x0: ox * (1 - 1 / s), x1: ox + (1 - ox) / s, y0: oy * (1 - 1 / s), y1: oy + (1 - oy) / s });
 for (const b of [{ x: 0.04, y: 0.92, w: 0.15, h: 0.07 }, { x: 0.08, y: 0.42, w: 0.4, h: 0.08 }, { x: 0.042, y: 0.904, w: 0.956, h: 0.081 }, { x: 0.3, y: 0.3, w: 0.1, h: 0.1 }]) {
@@ -22,7 +25,7 @@ ok("bouton pleine largeur en bas : pas de zoom", near(safeScale(0.52, 0.94, { x:
 import { phoneSide } from "../../src/video/layout";
 import { StoryboardDoc, applyEdits, toRenderStoryboard } from "../src/lib/storyboard";
 ok("auto : scène 1 téléphone à droite, scène 2 à gauche, scène 3 à droite", phoneSide("auto", 0) === "right" && phoneSide("auto", 1) === "left" && phoneSide(undefined, 2) === "right");
-ok("choix explicite respecté", phoneSide("left", 0) === "left" && phoneSide("right", 1) === "right");
+ok("choix explicite respecté (dont center)", phoneSide("left", 0) === "left" && phoneSide("right", 1) === "right" && phoneSide("center", 0) === "center");
 const A = "11111111-1111-4111-8111-111111111111";
 const base = { projectName: "P", language: "en", style: "tech-moderne", targetDurationSec: 60, warnings: [], source: { agent: "scenariste", model: "m", generatedAt: "" } };
 const sc = { id: "s1", assetId: A, durationSec: 5, title: "T", caption: "", narration: "", animation: "none", transition: "fade", highlight: null, features: [] };
