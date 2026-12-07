@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "tsx tests/agent.test.mts"
+    "test": "tsx tests/agent.test.mts && tsx tests/scenarist.test.mts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

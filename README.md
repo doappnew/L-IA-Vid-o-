@@ -43,3 +43,29 @@ Dans `web/.env.local` (ou variables d'environnement de l'hébergeur) : `GEMINI_A
 - Analyse des vidéos (extraction d'images avec FFmpeg sur le serveur de rendu) et des PDF.
 - Non testé en réel : appel à la vraie API Gemini et connexion Supabase (réseau bloqué ici).
 - Phase 4 : agent Scénariste et storyboard.
+
+---
+# Phase 4 — Agent Scénariste et storyboard modifiable (réalisé)
+- Agent Scénariste (Gemini, côté serveur) : `web/src/lib/scenarist.ts`. Il reçoit la fiche du projet, la demande de l'utilisateur et l'analyse de chaque capture, et renvoie un JSON structuré.
+- Garde-fous contre les inventions (`buildStoryboard`) :
+  - l'IA désigne les écrans et les éléments par leur numéro ; un écran ou un élément inexistant est retiré avec une remarque ;
+  - les zones de mise en évidence sont toujours recopiées depuis l'analyse, jamais écrites par l'IA ;
+  - une fonctionnalité absente de l'analyse de l'écran est retirée et signalée ;
+  - si la demande réclame quelque chose d'absent des captures, l'IA doit le signaler dans « remarques » ;
+  - durée ajustée pour ne jamais dépasser la durée demandée (2 à 20 s par scène).
+- Format du storyboard : `web/src/lib/storyboard.ts` (table `storyboards`, colonne `content`, une nouvelle version à chaque génération). `toRenderStoryboard` le convertit au format du moteur Remotion (`src/schemas/storyboard.ts`).
+- Éditeur (`web/src/components/StoryboardEditor.tsx`) : par scène, écran, durée, titre, sous-titre, texte de voix off, mise en évidence (choix parmi les éléments détectés), animation, transition, fonctionnalités ; ajout, suppression, réordonnancement, enregistrement, validation. Le serveur revérifie tout à l'enregistrement (`PUT /api/projects/[id]/storyboard`).
+- Page d'accueil : état de la configuration (Supabase, Gemini) sans jamais afficher de clé.
+- Tests : `cd web && npm test` (40 contrôles, faux serveur Gemini).
+
+## Déploiement
+Render, service `demostudio-ai` (Francfort) : https://demostudio-ai.onrender.com
+Build `cd web && npm install && npm run build`, start `cd web && npm start`.
+Variables : `NODE_VERSION=22`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `GEMINI_API_KEY` (secrète), `GEMINI_MODEL=gemini-2.5-flash`.
+
+## Limites connues
+- Le texte libre de la voix off ne peut pas être vérifié mot à mot : il est guidé par la consigne et reste modifiable par l'utilisateur.
+- Seules les captures (PNG/JPG) analysées servent au storyboard ; vidéos et PDF : phase ultérieure.
+
+## Reste à faire
+Phase 5 : voix off (ElevenLabs) et sous-titres synchronisés. Puis phases 6 à 8.

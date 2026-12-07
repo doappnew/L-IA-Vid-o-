@@ -1,6 +1,10 @@
 import Link from "next/link";
+import { configStatus } from "@/lib/config";
+
+export const dynamic = "force-dynamic"; // l'état de configuration est lu à chaque visite
 
 export default function Home() {
+  const c = configStatus();
   return (
     <>
       <div className="nav"><span className="logo">Demo<b>Studio</b> AI</span>
@@ -9,7 +13,17 @@ export default function Home() {
         <h1>Votre vidéo de démonstration, sans savoir monter.</h1>
         <p className="mut">Décrivez votre application, importez vos captures d'écran et enregistrements :
           DemoStudio AI prépare le scénario, la voix et le montage.</p>
-        <Link className="btn" href="/login">Commencer gratuitement</Link>
+        {c.supabase
+          ? <Link className="btn" href="/login">Commencer gratuitement</Link>
+          : <p className="err">Supabase n'est pas configuré : les comptes et projets sont indisponibles.</p>}
+        <div className="card cfg">
+          <strong>État de la configuration</strong>
+          <ul className="mut">
+            <li>{c.supabase ? "✓" : "✕"} Comptes et stockage (Supabase) {c.supabase ? "configurés" : ": NEXT_PUBLIC_SUPABASE_URL ou NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY manquante"}</li>
+            <li>{c.gemini ? "✓" : "✕"} Analyse et Scénariste IA (Gemini, {c.geminiModel}) {c.gemini ? "configurés" : ": GEMINI_API_KEY manquante côté serveur"}</li>
+            <li>✕ Voix off, montage et rendu vidéo : phases suivantes, pas encore disponibles</li>
+          </ul>
+        </div>
       </main>
     </>
   );
