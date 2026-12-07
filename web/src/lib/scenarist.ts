@@ -150,6 +150,7 @@ export function buildStoryboard(raw: RawStoryboardT, screens: Screen[], p: Proje
       transition: r.transition,
       highlight: hl,
       features: kept,
+      audio: null,
     });
   });
 

@@ -3,6 +3,7 @@ import type { ScreenAnalysisT } from "./analysis";
 import type { PaletteT } from "./palette";
 import { Background, LEGACY_BACKGROUND, sanitizeBackground } from "./background";
 import type { BackgroundT } from "./color";
+import { SceneAudio, VoiceSettings, DEFAULT_VOICE } from "./voice";
 
 // Storyboard modifiable enregistré dans la table `storyboards` (colonne content).
 // Chaque scène pointe vers une capture importée (assetId) et, en option,
@@ -36,6 +37,8 @@ export const Scene = z.object({
   transition: z.enum(TRANSITIONS),
   highlight: Highlight.nullable(),
   features: z.array(z.string()),
+  // Voix off générée (Phase 5) ; absente des anciens storyboards.
+  audio: SceneAudio.nullable().default(null),
 });
 
 export const StoryboardDoc = z.object({
@@ -47,6 +50,7 @@ export const StoryboardDoc = z.object({
   background: Background.default(LEGACY_BACKGROUND),
   scenes: z.array(Scene).min(1, "Le storyboard doit contenir au moins une scène.").max(MAX_SCENES),
   warnings: z.array(z.string()),
+  voice: VoiceSettings.default(DEFAULT_VOICE),
   source: z.object({ agent: z.literal("scenariste"), model: z.string(), generatedAt: z.string() }),
 }).superRefine((sb, ctx) => {
   const total = totalDuration(sb.scenes);
@@ -140,6 +144,7 @@ export function applyEdits(prev: StoryboardDocT, edited: EditedSceneT[], screens
       id: e.id, assetId: e.assetId, durationSec: e.durationSec,
       title: e.title, caption: e.caption, narration: e.narration,
       animation: e.animation, transition: e.transition, highlight: hl, features: kept,
+      audio: prev.scenes.find((p) => p.id === e.id)?.audio ?? null, // la voix déjà générée est conservée
     };
   });
   let bg: BackgroundT = prev.background, notes: string[] = [];

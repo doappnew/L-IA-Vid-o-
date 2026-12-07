@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import type { StoryboardDocT, EditedSceneT } from "@/lib/storyboard";
 import type { BackgroundT } from "@/lib/color";
 import { BackgroundPicker, withReadableText, type CandidateView } from "./BackgroundPicker";
+import { VOICES, TONES, SPEEDS, DEFAULT_VOICE, durationIssues, type SceneAudioT, type VoiceSettingsT } from "@/lib/voice";
 
 export type ScreenOption = {
   assetId: string; name: string; filename: string; thumbUrl: string | null;
@@ -21,9 +22,10 @@ const toEdit = (c: StoryboardDocT): EditedSceneT[] => c.scenes.map((s) => ({
   elementIndex: s.highlight?.elementIndex ?? null, features: s.features,
 }));
 
-export function StoryboardEditor({ projectId, target, storyboard, screens, geminiConfigured, imageCount, candidates, brandPrimary }: {
+export function StoryboardEditor({ projectId, target, storyboard, screens, geminiConfigured, imageCount, candidates, brandPrimary, audioUrls, tts }: {
   projectId: string; target: number; storyboard: StoryboardRow | null; screens: ScreenOption[];
   geminiConfigured: boolean; imageCount: number; candidates: CandidateView[]; brandPrimary: string;
+  audioUrls: Record<string, string | null>; tts: { configured: boolean; model: string };
 }) {
   const router = useRouter();
   const [scenes, setScenes] = useState<EditedSceneT[]>(storyboard ? toEdit(storyboard.content) : []);
@@ -32,6 +34,31 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
   const [bg, setBg] = useState<BackgroundT | null>(storyboard?.content.background ?? null);
   const [bgError, setBgError] = useState<string | null>(null);
   const [cands, setCands] = useState<CandidateView[]>(candidates);
+
+  // ---- Voix off (Phase 5) ----
+  const [voice, setVoice] = useState<VoiceSettingsT>(storyboard?.content.voice ?? DEFAULT_VOICE);
+  const [audio, setAudio] = useState<Record<string, SceneAudioT | null>>(
+    Object.fromEntries((storyboard?.content.scenes ?? []).map((s) => [s.id, s.audio ?? null])));
+  const [urls, setUrls] = useState<Record<string, string | null>>(audioUrls);
+  const [voiceBusy, setVoiceBusy] = useState<string>(""); // "all" ou id de scène
+  const [voiceMsg, setVoiceMsg] = useState<{ ok?: string; err?: string } | null>(null);
+  const issues = durationIssues(scenes.map((s) => ({ ...s, durationSec: Number(s.durationSec) || 0, audio: audio[s.id] })), target);
+
+  async function generateVoice(sceneId?: string) {
+    if (!storyboard) return;
+    if (dirty) { setVoiceMsg({ err: "Enregistrez et validez d'abord vos modifications." }); return; }
+    setVoiceBusy(sceneId ?? "all"); setVoiceMsg(null);
+    const r = await fetch(`/api/projects/${projectId}/voice`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ storyboardId: storyboard.id, sceneId, settings: voice }),
+    });
+    const j = await r.json().catch(() => ({}));
+    setVoiceBusy("");
+    if (!r.ok) { setVoiceMsg({ err: j.error ?? "Échec de la génération de la voix." }); return; }
+    setAudio((a) => ({ ...a, ...j.audio }));
+    setUrls((u) => ({ ...u, ...j.urls }));
+    setVoiceMsg({ ok: `Voix générée pour ${j.generated} scène(s).`, err: j.errors?.length ? j.errors.join("\n") : undefined });
+  }
 
   // Chaque réglage du fond est appliqué tout de suite à l'aperçu, avec un texte toujours lisible.
   const changeBg = (next: BackgroundT) => {
@@ -134,6 +161,38 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
               canRegenerate={geminiConfigured && !busy} error={bgError} />
           )}
 
+          <div className="card">
+            <h3 style={{ margin: "0 0 4px" }}>Voix off</h3>
+            {!tts.configured
+              ? <p className="err">Voix off non configurée : clé GEMINI_API_KEY absente côté serveur. Aucune voix ne peut être générée.</p>
+              : <p className="mut" style={{ margin: 0 }}>Synthèse vocale Gemini ({tts.model}). Lit le texte « voix off » de chaque scène.</p>}
+            <div className="two">
+              <div>
+                <label>Voix</label>
+                <select value={voice.voice} onChange={(e) => setVoice({ ...voice, voice: e.target.value })}>
+                  {VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label>Ton</label>
+                <select value={voice.tone} onChange={(e) => setVoice({ ...voice, tone: e.target.value as VoiceSettingsT["tone"] })}>
+                  {Object.keys(TONES).map((t) => <option key={t} value={t}>{t === "pedagogique" ? "pédagogique" : t}</option>)}
+                </select>
+              </div>
+            </div>
+            <label>Vitesse de lecture</label>
+            <select value={String(voice.speed)} onChange={(e) => setVoice({ ...voice, speed: Number(e.target.value) as VoiceSettingsT["speed"] })}>
+              {Object.entries(SPEEDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+            {!storyboard.validated && <p className="err">Validez le storyboard (bouton vert en bas) avant de générer la voix.</p>}
+            <button className="btn" type="button" disabled={!tts.configured || !!voiceBusy || !!busy || !storyboard.validated || dirty} onClick={() => generateVoice()}>
+              {voiceBusy === "all" ? "Génération de la voix… (environ 5 s par scène)" : "🎙 Générer la voix"}
+            </button>
+            {voiceMsg?.ok && <p className="okm" role="status">{voiceMsg.ok}</p>}
+            {voiceMsg?.err && <p className="err" style={{ whiteSpace: "pre-line" }}>{voiceMsg.err}</p>}
+            {issues.total && <p className="err">⚠ {issues.total}</p>}
+          </div>
+
           {storyboard.content.warnings.length > 0 && (
             <details className="card warn">
               <summary>⚠ {storyboard.content.warnings.length} remarque(s) du Scénariste</summary>
@@ -214,6 +273,27 @@ export function StoryboardEditor({ projectId, target, storyboard, screens, gemin
                     ))}
                   </>
                 )}
+                <div className="voice-box">
+                  <strong>Voix off</strong>
+                  {audio[s.id] ? (
+                    <>
+                      {urls[s.id] && <audio controls preload="none" src={urls[s.id]!} style={{ width: "100%", marginTop: 8 }} />}
+                      <div className="mut">Durée réelle : {audio[s.id]!.durationSec.toFixed(1)} s · voix {audio[s.id]!.voice}</div>
+                      {audio[s.id]!.text !== s.narration.trim() && <p className="err">Le texte a changé depuis la génération : régénérez cette scène.</p>}
+                      {issues.perScene[i] && <p className="err">⚠ {issues.perScene[i]}</p>}
+                      <details><summary className="mut" style={{ cursor: "pointer" }}>Sous-titres ({audio[s.id]!.subtitles.length})</summary>
+                        <ul className="mut" style={{ paddingLeft: 18 }}>{audio[s.id]!.subtitles.map((c, k) =>
+                          <li key={k}>{c.start.toFixed(1)}–{c.end.toFixed(1)} s : {c.text}</li>)}</ul>
+                      </details>
+                    </>
+                  ) : <div className="mut">{s.narration.trim() ? "Pas encore générée." : "Aucun texte de voix off."}</div>}
+                  {s.narration.trim() && (
+                    <button type="button" className="btn ghost" style={{ marginTop: 8 }}
+                      disabled={!tts.configured || !!voiceBusy || !storyboard.validated || dirty} onClick={() => generateVoice(s.id)}>
+                      {voiceBusy === s.id ? "Génération…" : audio[s.id] ? "↻ Régénérer cette scène" : "🎙 Générer cette scène"}
+                    </button>
+                  )}
+                </div>
               </div>
             );
           })}

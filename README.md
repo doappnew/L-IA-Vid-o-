@@ -95,3 +95,12 @@ Dans l'éditeur de storyboard : aperçu immédiat (fond, titre, téléphone), pa
 ## Vérifications
 - `cd web && npm test` : contraste, palettes d'images de test (claire, sombre, rouge en JPEG), rejet des couleurs invalides, priorité de la marque, rétrocompatibilité.
 - `npm run render:fonds` (à la racine, après `npm install` et `cd web && npm install`) : rend 3 vidéos (fond clair, sombre, coloré). Le contraste du texte est ensuite mesuré sur les pixels des images produites. Résultats dans `out/`.
+
+---
+# Phase 5 — Voix off (réalisé)
+- Synthèse vocale Gemini derrière une interface `synthesize(text, voice, speed)` (`web/src/lib/tts.ts`). Modèle : `GEMINI_TTS_MODEL` (défaut `gemini-3.8-flash-tts`). L'audio PCM renvoyé est encapsulé en WAV ; la durée est mesurée sur le fichier produit.
+- `POST /api/projects/[id]/voice` : storyboard **validé** requis ; toutes les scènes ou une seule (`sceneId`). Chaque audio va dans `media/<utilisateur>/<projet>/voix-<scène>-<id>.wav` avec une ligne `assets` (kind `audio`). L'ancien audio d'une scène régénérée est supprimé.
+- Éditeur : voix (8 voix Gemini), ton, vitesse, bouton « Générer la voix », lecteur et « Régénérer cette scène » par scène, alerte si le texte a changé.
+- Durée : si la voix dépasse sa scène ou si le total dépasse la durée demandée, c'est signalé ; l'audio n'est jamais coupé.
+- Sous-titres (`web/src/lib/subtitles.ts`) : découpage du texte exact, réparti sur la durée réelle de l'audio.
+- Tests : `cd web && npm test` (faux serveur Gemini TTS, durée vérifiée avec ffprobe).

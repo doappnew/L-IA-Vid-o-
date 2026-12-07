@@ -4,5 +4,6 @@ export function configStatus() {
     supabase: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY),
     gemini: Boolean(process.env.GEMINI_API_KEY),
     geminiModel: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+    ttsModel: process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts",
   };
 }

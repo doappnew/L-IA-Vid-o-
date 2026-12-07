@@ -10,6 +10,7 @@ import { BrandColors } from "@/components/BrandColors";
 import { backgroundCandidates } from "@/lib/background";
 import { Palette } from "@/lib/palette";
 import { DEFAULT_BRAND } from "@/lib/color";
+import { ttsConfigured, ttsModel } from "@/lib/tts";
 
 export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -49,6 +50,12 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
   const storyboard: StoryboardRow | null = sbRow && parsedSb?.success
     ? { id: sbRow.id, version: sbRow.version, validated: sbRow.validated, content: parsedSb.data } : null;
 
+  // Liens d'écoute signés (1 h) pour la voix off déjà générée.
+  const voiced = storyboard?.content.scenes.filter((s) => s.audio) ?? [];
+  const audioSigned = voiced.length
+    ? (await sb.storage.from("media").createSignedUrls(voiced.map((s) => s.audio!.storagePath), 3600)).data ?? [] : [];
+  const audioUrls = Object.fromEntries(voiced.map((s, i) => [s.id, audioSigned[i]?.signedUrl ?? null]));
+
   return (
     <main className="wrap">
       <Link className="mut" href="/dashboard">← Mes projets</Link>
@@ -65,7 +72,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       <StoryboardEditor key={storyboard ? `${storyboard.id}-${storyboard.version}` : "none"}
         projectId={id} target={p.duration_sec} storyboard={storyboard} screens={screens}
         geminiConfigured={geminiConfigured()} imageCount={images.length}
-        candidates={candidates} brandPrimary={p.brand_primary ?? DEFAULT_BRAND.primary} />
+        candidates={candidates} brandPrimary={p.brand_primary ?? DEFAULT_BRAND.primary}
+        audioUrls={audioUrls} tts={{ configured: ttsConfigured(), model: ttsModel() }} />
     </main>
   );
 }
