@@ -5,9 +5,15 @@ type R = { id: string; status: "queued" | "running" | "done" | "failed"; progres
 const LABEL = { queued: "En attente de démarrage sur GitHub…", running: "Rendu en cours", done: "Terminé", failed: "Échec" } as const;
 
 /** Bouton « Générer la vidéo » : lance le rendu, suit la progression (table renders), propose le MP4. */
-export function RenderPanel({ projectId, configured, validated }: { projectId: string; configured: boolean; validated: boolean }) {
+export function RenderPanel({ projectId, configured, validated, preview = false, title = "Vidéo finale (MP4 1080p)", notReady = "Validez le storyboard avant de générer la vidéo." }: {
+  projectId: string; configured: boolean; validated: boolean;
+  /** Studios : bouton « Aperçu rapide » (rendu réel en basse définition, même workflow). */
+  preview?: boolean; title?: string; notReady?: string;
+}) {
   const [render, setRender] = useState<R | null>(null);
   const [url, setUrl] = useState<string | null>(null);
+  const [prev, setPrev] = useState<R | null>(null);
+  const [prevUrl, setPrevUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
@@ -16,33 +22,50 @@ export function RenderPanel({ projectId, configured, validated }: { projectId: s
     if (!r.ok) return;
     const j = await r.json();
     setRender(j.render); setUrl(j.url ?? null);
+    setPrev(j.preview ?? null); setPrevUrl(j.previewUrl ?? null);
   }, [projectId]);
 
   useEffect(() => { refresh(); }, [refresh]);
-  const active = render && (render.status === "running" || (render.status === "queued" && !render.stale));
+  const isActive = (x: R | null) => Boolean(x && (x.status === "running" || (x.status === "queued" && !x.stale)));
+  const active = isActive(render), prevActive = isActive(prev);
   useEffect(() => {
-    if (!active) return;
+    if (!active && !prevActive) return;
     const t = setInterval(refresh, 5000);
     return () => clearInterval(t);
-  }, [active, refresh]);
+  }, [active, prevActive, refresh]);
 
-  async function start() {
+  async function start(kind: "final" | "preview" = "final") {
     setBusy(true); setErr("");
-    const r = await fetch(`/api/projects/${projectId}/render`, { method: "POST" });
+    const r = await fetch(`/api/projects/${projectId}/render`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind }) });
     const j = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) { setErr(j.error ?? "Échec du lancement du rendu."); return; }
-    setUrl(null); await refresh();
+    if (kind === "final") setUrl(null); else setPrevUrl(null);
+    await refresh();
   }
 
   return (
     <div className="card">
-      <h2>Vidéo finale (MP4 1080p)</h2>
+      <h2>{title}</h2>
       {!configured && <p className="err">Rendu vidéo non configuré : la variable GITHUB_TOKEN est absente sur le serveur.</p>}
-      {!validated && <p className="mut">Validez le storyboard avant de générer la vidéo.</p>}
-      <button className="btn" type="button" disabled={!configured || !validated || busy || !!active} onClick={start}>
-        {busy ? "Lancement…" : active ? "Rendu en cours…" : "🎬 Générer la vidéo"}
-      </button>
+      {!validated && <p className="mut">{notReady}</p>}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        {preview && (
+          <button className="btn ghost" type="button" disabled={!configured || !validated || busy || prevActive} onClick={() => start("preview")}>
+            {prevActive ? `Aperçu en cours${prev?.status === "running" ? ` : ${prev.progress} %` : "…"}` : "👁 Aperçu rapide"}
+          </button>
+        )}
+        <button className="btn" type="button" disabled={!configured || !validated || busy || active} onClick={() => start("final")}>
+          {busy ? "Lancement…" : active ? "Rendu en cours…" : "🎬 Générer la vidéo"}
+        </button>
+      </div>
+      {preview && prev && (
+        <div style={{ marginTop: 12 }}>
+          <p className={prev.status === "failed" ? "err" : "mut"}>Aperçu : {LABEL[prev.status]}{prev.status === "running" ? ` : ${prev.progress} %` : ""}</p>
+          {prev.status === "failed" && prev.error && <p className="err">{prev.error}</p>}
+          {prev.status === "done" && prevUrl && <video src={prevUrl} controls playsInline preload="metadata" style={{ width: "100%", maxHeight: 420, borderRadius: 12, background: "#000" }} />}
+        </div>
+      )}
       {err && <p className="err" role="alert">{err}</p>}
       {render && (
         <div style={{ marginTop: 12 }}>

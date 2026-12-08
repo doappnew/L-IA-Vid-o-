@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { STUDIOS, STUDIO_IDS, FORMATS, DEFAULT_STUDIO, SOON_LABEL, studioOf } from "../src/lib/studios";
+import { STUDIOS, STUDIO_IDS, FORMATS, DEFAULT_STUDIO, SOON_LABEL, studioOf, openTo } from "../src/lib/studios";
 import { Form } from "../src/lib/new-project";
 import { StudioPicker } from "../src/components/StudioPicker";
 const ok = (n: string, c: boolean) => { console.log(c ? "OK   " : "ÉCHEC", n); if (!c) process.exitCode = 1; };
@@ -19,15 +19,16 @@ ok("migration : rien de supprimé ni renommé", !/drop column|rename|drop table|
 ok("migration : media_jobs pas encore créée", !/media_jobs/i.test(code));
 
 // Liste des studios.
-ok("6 studios, seul demo disponible", STUDIOS.length === 6 && STUDIOS.filter((s) => s.available).map((s) => s.id).join() === "demo");
+ok("6 studios, seul demo ouvert à tous", STUDIOS.length === 6 && STUDIOS.filter((s) => openTo(s, false)).map((s) => s.id).join() === "demo");
+ok("5 nouveaux studios disponibles pour les administrateurs seulement", STUDIOS.filter((s) => s.adminOnly).length === 5 && STUDIOS.every((s) => openTo(s, true)));
 ok("ancien projet sans studio → Démo d'application", studioOf(undefined).id === "demo" && studioOf(null).id === "demo" && studioOf("inconnu").id === "demo");
 
 // Formulaire de création.
 const base = { name: "Test", description: "", objective: "", prompt: "", duration_sec: 60, language: "fr", style: "tech-moderne", brand_primary: null, brand_secondary: null };
 ok("création : demo accepté", Form.safeParse({ ...base, studio: DEFAULT_STUDIO }).success);
-for (const s of STUDIOS.filter((x) => !x.available)) {
+for (const s of STUDIOS.filter((x) => x.adminOnly)) {
   const r = Form.safeParse({ ...base, studio: s.id });
-  ok(`création : « ${s.label} » refusé (bientôt disponible)`, !r.success && r.error.issues[0].message.includes("bientôt"));
+  ok(`création : « ${s.label} » refusé par le formulaire Démo`, !r.success);
 }
 ok("création : studio inconnu refusé", !Form.safeParse({ ...base, studio: "pirate" }).success);
 
@@ -38,3 +39,5 @@ ok("page : 6 choix de studio", radios.length === 6);
 ok("page : Démo d'application cochée par défaut", radios.filter((r) => /checked/.test(r)).length === 1 && /value="demo"[^>]*checked|checked[^>]*value="demo"/.test(radios.find((r) => /checked/.test(r)) ?? ""));
 ok("page : les 5 nouveaux studios ne sont pas cliquables", radios.filter((r) => /disabled/.test(r)).length === 5 && !/disabled/.test(radios.find((r) => r.includes('value="demo"')) ?? "disabled"));
 ok("page : badge « Bientôt disponible » ×5", html.split(SOON_LABEL).length - 1 === 5);
+const htmlAdmin = renderToStaticMarkup(createElement(StudioPicker, { isAdmin: true }));
+ok("page (administrateur) : 6 studios cliquables, aucun « Bientôt »", !/ disabled=""/.test(htmlAdmin) && !htmlAdmin.includes(SOON_LABEL));

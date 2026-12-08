@@ -107,6 +107,28 @@ else if (RENDER_ID) {
 }
 const update = (fields) => PREVIEW ? Promise.resolve() : rest(`renders?id=eq.${render.id}`, { method: "PATCH", body: JSON.stringify(fields) });
 
+// Studios (publicité, anniversaire, clip, créateur) : composition choisie selon projects.studio.
+if ((project.studio ?? "demo") !== "demo") {
+  if (PREVIEW) { console.log("Le contrôle du cadrage ne concerne que le studio Démo."); process.exit(0); }
+  const { renderStudio } = await import("./studio-render.mjs");
+  try {
+    await renderStudio({
+      project, doc: sbRow.content, render, update, download, root, pub,
+      upload: async (dest, file) => {
+        const up = await fetch(`${URL_}/storage/v1/object/media/${dest}`, { method: "POST", headers: { ...H, "Content-Type": "video/mp4", "x-upsert": "true" }, body: file });
+        if (!up.ok) throw new Error(`Envoi du MP4 impossible (${up.status}) : ${(await up.text()).slice(0, 200)}`);
+        return file.length;
+      },
+    });
+    process.exit(0);
+  } catch (e) {
+    const msg = (e instanceof Error ? e.message : String(e)).replaceAll(KEY, "[clé]").slice(0, 500);
+    await update({ status: "failed", error: msg }).catch(() => {});
+    console.error("Échec :", msg);
+    process.exit(1);
+  }
+}
+
 try {
   const doc = sbRow.content;
   const assets = await rest(`assets?project_id=eq.${PROJECT}&select=id,storage_path`);

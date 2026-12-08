@@ -1,4 +1,4 @@
-import { studioOf, type StudioId } from "./studios";
+import { studioOf, openTo, type StudioId } from "./studios";
 
 /** Diapositives du carrousel d'accueil. */
 export type HeroSlide = {
@@ -32,9 +32,9 @@ const TEXTS: { studio: StudioId; title: string; text: string; cta: string }[] = 
   { studio: "creator", title: "Vidéo créateur", text: "Changez l'arrière-plan de votre vidéo en gardant votre voix d'origine.", cta: "Créer une vidéo" },
 ];
 
-/** Diapositives par défaut : le bouton mène au studio, ou affiche « Bientôt » s'il n'est pas prêt. */
-export const DEFAULT_SLIDES: HeroSlide[] = [INTRO_SLIDE, ...TEXTS.map((t): HeroSlide => {
-  const available = studioOf(t.studio).available;
+/** Diapositives : le bouton mène au studio, ou affiche « Bientôt » s'il n'est pas ouvert à cette personne. */
+export const slidesFor = (isAdmin: boolean): HeroSlide[] => [INTRO_SLIDE, ...TEXTS.map((t): HeroSlide => {
+  const available = openTo(studioOf(t.studio), isAdmin);
   return {
     id: t.studio, title: t.title, text: t.text, image: `/hero/${t.studio}.webp`, banner: BANNERS.has(t.studio),
     cta: available
@@ -42,17 +42,19 @@ export const DEFAULT_SLIDES: HeroSlide[] = [INTRO_SLIDE, ...TEXTS.map((t): HeroS
       : { label: "Bientôt", href: `/studios#${t.studio}`, available: false },
   };
 })];
+export const DEFAULT_SLIDES: HeroSlide[] = slidesFor(false);
 
 /** Si l'utilisateur a des vidéos terminées, « Vos dernières vidéos » passe en premier. */
-export function buildSlides(videos: { id: string; url: string | null; name: string }[] = []): HeroSlide[] {
+export function buildSlides(videos: { id: string; url: string | null; name: string }[] = [], isAdmin = false): HeroSlide[] {
   const ready = videos.filter((v): v is { id: string; url: string; name: string } => Boolean(v.url)).slice(0, 3);
-  if (!ready.length) return DEFAULT_SLIDES;
+  const base = isAdmin ? slidesFor(true) : DEFAULT_SLIDES;
+  if (!ready.length) return base;
   return [{
     id: "videos", title: "Vos dernières vidéos",
     text: ready.length > 1 ? `${ready.length} vidéos prêtes à regarder et à partager.` : "Votre vidéo est prête à regarder et à partager.",
     image: null, videos: ready,
     cta: { label: "Voir mes vidéos", href: "/videos", available: true },
-  }, ...DEFAULT_SLIDES];
+  }, ...base];
 }
 
 /** Diapositive suivante, avec retour au début. */

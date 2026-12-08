@@ -14,12 +14,15 @@ import { backgroundCandidates } from "@/lib/background";
 import { Palette } from "@/lib/palette";
 import { DEFAULT_BRAND } from "@/lib/color";
 import { ttsConfigured, ttsModel } from "@/lib/tts";
+import { StudioWorkspace } from "@/components/studio/StudioWorkspace";
 
 export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const sb = await supabaseServer();
   const { data: p } = await sb.from("projects").select("*").eq("id", id).maybeSingle();
   if (!p) notFound();
+  // Projets des nouveaux studios : espace de travail propre au studio (le studio Démo ci-dessous est inchangé).
+  if ((p.studio ?? "demo") !== "demo") return <StudioWorkspace project={{ id: p.id, name: p.name, studio: p.studio, format: p.format ?? "16:9" }} />;
   const { data: assets } = await sb.from("assets")
     .select("id,kind,filename,storage_path,size_bytes,position,analysis,palette").eq("project_id", id).order("position");
   const { data: sbRow } = await sb.from("storyboards").select("id,version,validated,content")

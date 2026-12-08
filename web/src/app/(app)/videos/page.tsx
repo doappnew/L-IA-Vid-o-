@@ -11,7 +11,7 @@ export default async function Videos() {
   const sb = await supabaseServer();
   const { data, error } = await sb.from("renders")
     .select("id,status,progress,output_path,error,created_at,project_id,projects(name)")
-    .order("created_at", { ascending: false }).limit(30);
+    .eq("kind", "final").order("created_at", { ascending: false }).limit(30);
   const rows = (data ?? []) as unknown as Row[];
   const done = rows.filter((r) => r.status === "done" && r.output_path);
   const others = rows.filter((r) => !(r.status === "done" && r.output_path));

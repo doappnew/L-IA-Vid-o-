@@ -1,0 +1,30 @@
+[
+  {
+    "id": "elan",
+    "title": "Élan",
+    "mood": "dynamique",
+    "bpm": 118,
+    "durationSec": 40.68
+  },
+  {
+    "id": "douceur",
+    "title": "Douceur",
+    "mood": "calme",
+    "bpm": 84,
+    "durationSec": 40
+  },
+  {
+    "id": "fete",
+    "title": "Fête",
+    "mood": "festive",
+    "bpm": 126,
+    "durationSec": 41.9
+  },
+  {
+    "id": "prestige",
+    "title": "Prestige",
+    "mood": "élégante",
+    "bpm": 92,
+    "durationSec": 39.13
+  }
+]
