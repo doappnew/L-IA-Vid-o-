@@ -1,21 +1,12 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { z } from "zod";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { DURATIONS, durationLabel } from "@/lib/pace";
+import { DEFAULT_STUDIO } from "@/lib/studios";
+import { Form } from "@/lib/new-project";
+import { StudioPicker } from "@/components/StudioPicker";
 
-const Form = z.object({
-  name: z.string().trim().min(1, "Donnez un nom au projet").max(120),
-  description: z.string().trim().max(2000),
-  objective: z.string().trim().max(500),
-  prompt: z.string().trim().max(4000),
-  duration_sec: z.number().refine((d) => (DURATIONS as readonly number[]).includes(d), "Durée invalide"),
-  language: z.enum(["fr", "en", "es", "pt", "ar"]),
-  style: z.enum(["corporate-premium", "tech-moderne", "minimaliste", "elegant-international", "publicite", "tutoriel"]),
-  brand_primary: z.string().regex(/^#[0-9a-f]{6}$/i, "Couleur de marque invalide").nullable(),
-  brand_secondary: z.string().regex(/^#[0-9a-f]{6}$/i, "Couleur de marque invalide").nullable(),
-});
 
 export default function NewProject() {
   const router = useRouter();
@@ -28,6 +19,7 @@ export default function NewProject() {
     setError("");
     const f = new FormData(e.currentTarget);
     const parsed = Form.safeParse({
+      studio: f.get("studio") ?? DEFAULT_STUDIO,
       name: f.get("name"), description: f.get("description"), objective: f.get("objective"),
       prompt: f.get("prompt"), duration_sec: Number(f.get("duration_sec")),
       language: f.get("language"), style: f.get("style"),
@@ -45,6 +37,7 @@ export default function NewProject() {
     <main className="wrap">
       <h1>Nouveau projet</h1>
       <form onSubmit={submit} className="card">
+        <StudioPicker />
         <label htmlFor="name">Nom du projet</label>
         <input id="name" name="name" required maxLength={120} placeholder="Mon application éducative" />
         <label htmlFor="description">Description de l'application</label>

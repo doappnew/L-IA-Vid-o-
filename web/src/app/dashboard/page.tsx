@@ -2,6 +2,7 @@ import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SignOut } from "./SignOut";
 import { isAdminUser } from "@/lib/admin";
+import { studioOf } from "@/lib/studios";
 
 const STATUS: Record<string, string> = {
   draft: "Brouillon", analyzing: "Analyse", storyboard_ready: "Storyboard prêt",
@@ -11,7 +12,7 @@ const STATUS: Record<string, string> = {
 export default async function Dashboard() {
   const sb = await supabaseServer();
   const { data: projects, error } = await sb
-    .from("projects").select("id,name,status,duration_sec,created_at").order("created_at", { ascending: false });
+    .from("projects").select("id,name,status,duration_sec,created_at,studio").order("created_at", { ascending: false });
   const { data: auth } = await sb.auth.getUser();
   const admin = isAdminUser(auth.user);
 
@@ -25,7 +26,7 @@ export default async function Dashboard() {
         {projects?.length === 0 && <p className="mut">Aucun projet pour le moment. Créez le premier !</p>}
         {projects?.map((p) => (
           <Link key={p.id} href={`/projects/${p.id}`} className="card">
-            <div className="row"><strong>{p.name}</strong><span className="badge">{STATUS[p.status] ?? p.status}</span></div>
+            <div className="row"><strong>{p.name}</strong><span className="row"><span className="badge studio">{studioOf(p.studio).label}</span><span className="badge">{STATUS[p.status] ?? p.status}</span></span></div>
             <div className="mut">{p.duration_sec} s · {new Date(p.created_at).toLocaleDateString("fr-FR")}</div>
           </Link>
         ))}
