@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 export default function Login() {
@@ -31,8 +32,8 @@ export default function Login() {
 
   return (
     <>
-    <div className="nav"><span className="logo">Done<b>Studio</b>-AI</span></div>
-    <main className="wrap">
+    <main className="wrap auth">
+      <Image src="/logo-complet.png" alt="DoneStudio" width={140} height={140} className="auth-logo" priority />
       <h1>{mode === "in" ? "Connexion" : "Créer un compte"}</h1>
       <form onSubmit={submit} className="card">
         <label htmlFor="email">Email</label>

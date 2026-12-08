@@ -33,8 +33,8 @@ export default async function Admin() {
   const mark = (b: boolean) => (b ? "✓" : "✕");
   return (
     <>
-      <div className="nav"><span className="logo">Done<b>Studio</b>-AI</span><Link className="btn ghost" href="/dashboard">Mes projets</Link></div>
-      <main className="wrap">
+      <main className="page">
+        <Link className="mut" href="/account">← Compte</Link>
         <h1>Administration</h1>
         <p className="mut">Connecté en administrateur : {data.user.email} · {adminEmails().length} administrateur(s) configuré(s)</p>
         <div className="card cfg">
