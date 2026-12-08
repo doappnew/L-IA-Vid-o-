@@ -193,3 +193,11 @@ a.card:active,.btn:active,.pill:active,.tab:active{transform:scale(.98)}
 .hero-dot[aria-current="true"] span{width:20px;background:var(--blue)}
 @media (min-width:600px){.hero-slide{height:260px}.hero-text h2{font-size:24px}.hero-text p{font-size:15px}.hero-thumbs video{width:140px}.hero-thumbs video:nth-child(n+3){display:block}}
 @media (prefers-reduced-motion: reduce){.hero-track{scroll-behavior:auto}}
+/* Bannières dont le titre est déjà dans l'image : on garde seulement le bouton (texte lu par les lecteurs d'écran) */
+.banner .hero-text h2,.banner .hero-text p{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+.banner .hero-shade{background:linear-gradient(0deg,rgba(1,3,26,.55) 0%,rgba(1,3,26,0) 35%)}
+.banner .hero-img{object-position:center}
+.banner .hero-text{padding:0 12px 12px}
+.hs-creator .hero-text{left:auto;right:0;text-align:right}
+.hero-text .pill.soon{background:rgba(1,3,26,.72);border:1px solid rgba(255,255,255,.35)}
+.hs-birthday .hero-shade{background:linear-gradient(180deg,rgba(1,3,26,.15) 0%,rgba(1,3,26,.7) 45%,rgba(1,3,26,.95) 100%),linear-gradient(90deg,rgba(1,3,26,.75),rgba(1,3,26,.1) 70%)}

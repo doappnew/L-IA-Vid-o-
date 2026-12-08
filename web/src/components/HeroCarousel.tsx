@@ -40,7 +40,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
       <div className="hero-track" ref={track}
         onScroll={(e) => { const el = e.currentTarget; setIndex(Math.round(el.scrollLeft / el.clientWidth)); }}>
         {slides.map((s, i) => (
-          <div key={s.id} className={`hero-slide hs-${s.id}`} role="group" aria-roledescription="diapositive" aria-label={`${i + 1} sur ${slides.length} : ${s.title}`}>
+          <div key={s.id} className={`hero-slide hs-${s.id}${s.banner && s.image && !missing[s.id] ? " banner" : ""}`} role="group" aria-roledescription="diapositive" aria-label={`${i + 1} sur ${slides.length} : ${s.title}`}>
             {s.image && !missing[s.id] && (
               // eslint-disable-next-line @next/next/no-img-element
               <img className="hero-img" src={s.image} alt="" width={1200} height={675}
