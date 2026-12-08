@@ -7,7 +7,7 @@ export function StudioGrid() {
   return (
     <div className="studio-grid">
       {STUDIOS.map((s) => (
-        <article key={s.id} className={`studio-card${s.available ? "" : " off"}`} aria-disabled={!s.available || undefined}>
+        <article key={s.id} id={s.id} className={`studio-card${s.available ? "" : " off"}`} aria-disabled={!s.available || undefined}>
           <div className="studio-ico"><Icon name={s.id} size={22} /></div>
           <div className="studio-head">
             <h2>{s.label}</h2>

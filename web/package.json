@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "tsx tests/agent.test.mts && tsx tests/scenarist.test.mts && tsx tests/background.test.mts && tsx tests/upload.test.mts && tsx tests/voice.test.mts && tsx tests/quota.test.mts && tsx tests/pace.test.mts && tsx tests/github.test.mts && tsx tests/admin.test.mts && tsx tests/steps.test.mts && tsx tests/layout.test.mts && tsx tests/studios.test.mts && tsx tests/app-shell.test.mts"
+    "test": "tsx tests/agent.test.mts && tsx tests/scenarist.test.mts && tsx tests/background.test.mts && tsx tests/upload.test.mts && tsx tests/voice.test.mts && tsx tests/quota.test.mts && tsx tests/pace.test.mts && tsx tests/github.test.mts && tsx tests/admin.test.mts && tsx tests/steps.test.mts && tsx tests/layout.test.mts && tsx tests/studios.test.mts && tsx tests/app-shell.test.mts && tsx tests/hero.test.mts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
