@@ -11,21 +11,18 @@ const SceneView: React.FC<{ scene: Scene; index: number; last: boolean; props: P
   const u = Math.min(width, height) / 1080;
   const p = props.palette;
   const m = scene.media;
-  const portrait = m.width && m.height ? m.height > m.width : false;
-  const fit = (vertical && !portrait) || (!vertical && portrait) ? "contain" : "cover";
+  // Le produit d'un côté, le texte de l'autre : jamais l'un sur l'autre.
+  const area = vertical ? { x: 0.07, y: 0.06, w: 0.86, h: 0.52 } : { x: 0.49, y: 0.07, w: 0.46, h: 0.86 };
   const tag = spring({ frame: f - 10, fps, config: { damping: 11, stiffness: 160 } });
   const ctaPulse = 1 + 0.04 * Math.sin((f / fps) * Math.PI * 1.6);
   return (
     <AbsoluteFill style={{ fontFamily: "Inter, sans-serif", color: p.text, background: p.bg1 }}>
-      <KenBurns media={m} frames={frames} index={index} volume={scene.volume} fit={fit} intensity={0.8} />
-      <AbsoluteFill style={{ background: vertical
-        ? `linear-gradient(180deg, ${p.bg1}00 40%, ${p.bg1}e6 82%)`
-        : `linear-gradient(90deg, ${p.bg1}ee 0%, ${p.bg1}99 38%, ${p.bg1}00 62%)` }} />
+      <KenBurns media={m} frames={frames} index={index} volume={scene.volume} area={area} tint={`linear-gradient(135deg, ${p.bg1}d9, ${p.bg2}a6)`} intensity={0.8} />
       <div style={vertical
-        ? { position: "absolute", left: 70 * u, right: 70 * u, bottom: 300 * u, textAlign: "center" }
-        : { position: "absolute", left: 110 * u, width: width * 0.42, top: "50%", transform: "translateY(-50%)" }}>
+        ? { position: "absolute", left: 70 * u, right: 70 * u, top: height * 0.62, textAlign: "center" }
+        : { position: "absolute", left: 70 * u, width: width * 0.49 - 110 * u, top: "50%", transform: "translateY(-50%)" }}>
         {index === 0 && <div style={{ fontSize: 34 * u, fontWeight: 700, color: p.accent, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 14 * u }}>{props.productName}</div>}
-        <AnimatedText text={scene.title} delay={4} style={{ fontSize: (vertical ? 80 : 84) * u, fontWeight: 900, lineHeight: 1.05, letterSpacing: "-0.02em", textShadow: "0 4px 24px rgba(0,0,0,.45)" }} />
+        <AnimatedText text={scene.title} delay={4} style={{ fontSize: (vertical ? 80 : width > height ? 88 : 68) * u, fontWeight: 900, lineHeight: 1.05, letterSpacing: "-0.02em", textShadow: "0 4px 24px rgba(0,0,0,.45)" }} />
         {scene.text && <div style={{ fontSize: 38 * u, marginTop: 20 * u, lineHeight: 1.3, opacity: interpolate(f, [14, 26], [0, 0.94], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) }}>{scene.text}</div>}
         {scene.showPrice && props.price && (
           <div style={{ display: "inline-block", marginTop: 28 * u, padding: `${14 * u}px ${30 * u}px`, borderRadius: 18 * u, background: p.accent, color: "#111",

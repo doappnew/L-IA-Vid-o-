@@ -54,11 +54,9 @@ const TitleCard: React.FC<{ theme: Theme; top: string; name: string; sub?: strin
 const MediaCard: React.FC<{ item: BirthdayPropsT["items"][number]; index: number; frames: number; theme: Theme; name: string }> = ({ item, index, frames, theme, name }) => {
   const f = useCurrentFrame(); const { width, height } = useVideoConfig();
   const u = Math.min(width, height) / 1080;
-  const portrait = item.media.width && item.media.height ? item.media.height > item.media.width : false;
-  const fit = portrait !== height > width ? "contain" : "cover"; // photo d'une autre orientation : entière, fond flouté
   return (
     <AbsoluteFill>
-      <KenBurns media={item.media} frames={frames} index={index} volume={item.volume} fit={fit} />
+      <KenBurns media={item.media} frames={frames} index={index} volume={item.volume} />
       <AbsoluteFill style={{ background: "linear-gradient(0deg, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 35%)" }} />
       {item.caption && (
         <div style={{ position: "absolute", left: 70 * u, right: 70 * u, bottom: 80 * u, color: "#fff", fontFamily: theme.titleFont, fontSize: 56 * u, fontWeight: 700,

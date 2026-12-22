@@ -76,7 +76,7 @@ const TitleOverlay: React.FC<{ title?: string; artist?: string; look: Look }> = 
   const u = Math.min(width, height) / 1080;
   const o = interpolate(f, [0, 10, 85, 105], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   return (
-    <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", textAlign: "center", opacity: o, background: "rgba(0,0,0,.25)" }}>
+    <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", textAlign: "center", opacity: o, background: "rgba(0,0,0,.62)" }}>
       {title && <AnimatedText text={title} style={{ color: look.text, fontSize: 110 * u, fontWeight: 900, textShadow: `0 0 40px ${look.accent}` }} />}
       {artist && <div style={{ color: look.accent, fontSize: 48 * u, fontWeight: 700, marginTop: 16 * u }}>{artist}</div>}
     </AbsoluteFill>

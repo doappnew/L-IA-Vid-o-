@@ -202,3 +202,11 @@ const client = ["kit.tsx", "AppAdEditor.tsx", "BirthdayEditor.tsx", "MusicClipEd
   .map((f) => readFileSync(new URL(`../src/components/studio/${f}`, import.meta.url), "utf8")).join("\n");
 ok("éditeurs : aucune lecture de variable d'environnement ni d'appel direct aux fournisseurs", !/process\.env|api\.replicate|bria-api|generativelanguage/.test(client));
 ok("éditeurs : marqués « use client » et n'importent aucune bibliothèque serveur", !/@\/lib\/(gemini|bg-removal|media-probe|studio-access|tts|transcribe)/.test(client));
+
+/* ---------- Mise en page : images entières ---------- */
+{
+  const video = (f: string) => readFileSync(new URL(`../../src/video/studios/${f}.tsx`, import.meta.url), "utf8");
+  ok("média : entier sauf s'il a les proportions de l'écran", /Math\.abs\(Math\.log\(ratio/.test(video("common")) && /objectFit: "contain"/.test(video("common")));
+  ok("publicité produit : image et texte dans deux zones séparées", /area=\{area\}/.test(video("ProductAd")));
+  ok("moteur : dimensions lues dans le fichier", /imageSize\(fs\.readFileSync/.test(readFileSync(new URL("../../scripts/studio-render.mjs", import.meta.url), "utf8")));
+}

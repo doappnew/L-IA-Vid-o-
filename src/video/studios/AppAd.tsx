@@ -7,27 +7,26 @@ import { AnimatedText, Gradient, MusicBed, Scenes, Subtitles, sec, src, timeline
 type Scene = AppAdPropsT["scenes"][number];
 
 /** Taille du téléphone selon le format et les proportions réelles de la capture (jamais rognée). */
-function phoneSize(width: number, height: number, aspect: number, vertical: boolean) {
+function phoneSize(width: number, height: number, aspect: number, vertical: boolean, big: boolean) {
   const k = Math.min(width, height) / 1080;
   const border = 22 * k;
-  let screenH = vertical ? height * 0.56 : height * 0.82;
+  let screenH = vertical ? height * (big ? 0.5 : 0.62) : height * 0.84;
   let screenW = screenH * aspect;
-  const maxW = vertical ? width * 0.62 : width * 0.34;
+  const maxW = vertical ? width * 0.72 : width * 0.34;
   if (screenW > maxW) { screenW = maxW; screenH = screenW / aspect; }
   return { screenW, screenH, border, rim: 5 * k, bezel: 17 * k, button: 4 * k, radius: 44 * k };
 }
 
-const Phone: React.FC<{ scene: Scene; vertical: boolean; frames: number }> = ({ scene, vertical, frames }) => {
+const Phone: React.FC<{ scene: Scene; media: NonNullable<Scene["media"]>; vertical: boolean; big: boolean; frames: number }> = ({ scene, media: m, vertical, big, frames }) => {
   const f = useCurrentFrame(); const { fps, width, height } = useVideoConfig();
-  const m = scene.media!;
   const aspect = m.width && m.height ? m.width / m.height : 9 / 19.5;
-  const s = phoneSize(width, height, aspect, vertical);
+  const s = phoneSize(width, height, aspect, vertical, big);
   const enter = spring({ frame: f, fps, config: { damping: 12, stiffness: 110, mass: 0.7 } });
-  const zoom = 1 + 0.05 * Math.min(1, f / frames);
+  const zoom = scene.highlight ? 1 + 0.05 * Math.min(1, f / frames) : 1; // sans élément à montrer, la capture reste entière
   const hl = scene.highlight;
   const pulse = 0.5 + 0.5 * Math.sin((f / fps) * Math.PI * 2);
   const cx = vertical ? width / 2 : width * 0.72;
-  const cy = vertical ? height * 0.6 : height / 2;
+  const cy = vertical ? height * (big ? 0.72 : 0.62) : height / 2;
   const w = s.screenW + 2 * s.border, h = s.screenH + 2 * s.border;
   return (
     <div style={{ position: "absolute", left: cx - w / 2, top: cy - h / 2, transform: `translateY(${(1 - enter) * (vertical ? 300 : 0)}px) translateX(${(1 - enter) * (vertical ? 0 : 260)}px) rotate(${(1 - enter) * 4}deg)`, opacity: Math.min(1, enter * 1.4) }}>
@@ -49,8 +48,11 @@ const SceneView: React.FC<{ scene: Scene; props: AppAdPropsT; frames: number; le
   const vertical = height > width;
   const u = Math.min(width, height) / 1080;
   const p = props.palette;
-  const withPhone = Boolean(scene.media) && scene.kind !== "problem";
   const big = scene.kind === "hook" || scene.kind === "cta";
+  // Accroche et fin sans capture choisie : on montre la première (accroche) ou la dernière (fin) capture de la publicité.
+  const shots = props.scenes.flatMap((s) => (s.media ? [s.media] : []));
+  const media = scene.media ?? (big ? shots[scene.kind === "hook" ? 0 : shots.length - 1] : undefined);
+  const withPhone = Boolean(media) && scene.kind !== "problem";
   const textBox: React.CSSProperties = vertical
     ? { position: "absolute", left: 70 * u, right: 70 * u, top: withPhone ? 150 * u : height * 0.32, textAlign: "center" }
     : { position: "absolute", left: 120 * u, width: withPhone ? width * 0.44 : width - 240 * u, top: "50%", transform: "translateY(-50%)", textAlign: withPhone ? "left" : "center" };
@@ -59,9 +61,8 @@ const SceneView: React.FC<{ scene: Scene; props: AppAdPropsT; frames: number; le
     <AbsoluteFill style={{ fontFamily: "Inter, sans-serif", color: p.text }}>
       <Gradient a={p.bg1} b={p.bg2} angle={scene.kind === "problem" ? 200 : 135} />
       <AbsoluteFill style={{ background: `radial-gradient(60% 50% at ${vertical ? "50% 70%" : "72% 50%"}, ${p.accent}55, transparent 70%)` }} />
-      {withPhone && <Phone scene={scene} vertical={vertical} frames={frames} />}
+      {withPhone && <Phone scene={scene} media={media!} vertical={vertical} big={big} frames={frames} />}
       <div style={textBox}>
-        {scene.kind === "cta" && <div style={{ fontSize: 40 * u, fontWeight: 700, opacity: 0.85, marginBottom: 18 * u }}>{props.appName}</div>}
         <AnimatedText text={scene.title} delay={4} style={{ fontSize: (big ? (vertical ? 92 : 96) : vertical ? 72 : 76) * u, fontWeight: 900, lineHeight: 1.05, letterSpacing: "-0.02em" }} />
         {scene.text && (
           <div style={{ fontSize: (vertical ? 40 : 38) * u, marginTop: 24 * u, lineHeight: 1.3, opacity: interpolate(f, [14, 26], [0, 0.92], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) }}>{scene.text}</div>

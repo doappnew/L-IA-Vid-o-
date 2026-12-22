@@ -47,23 +47,46 @@ export const Enter: React.FC<{ transition: TransitionT; frames: number; children
   return <AbsoluteFill style={style}>{children}</AbsoluteFill>;
 };
 
-/** Photo ou vidéo plein cadre, avec mouvement doux (zoom et glissement) sur les photos. */
+/** Zone de l'écran, en fractions de la largeur et de la hauteur. */
+export type Area = { x: number; y: number; w: number; h: number };
+const FULL: Area = { x: 0, y: 0, w: 1, h: 1 };
+
+/**
+ * Photo ou vidéo toujours entière, avec un mouvement doux.
+ * Mêmes proportions que l'écran (à 8 % près) : plein cadre. Sinon : le média entier dans sa zone, sur son propre flou.
+ */
 export const KenBurns: React.FC<{
-  media: MediaT; frames: number; index: number; volume?: number; intensity?: number; fit?: "cover" | "contain"; filter?: string;
-}> = ({ media, frames, index, volume = 0, intensity = 1, fit = "cover", filter }) => {
-  const f = useCurrentFrame();
-  const p = Math.min(1, f / Math.max(1, frames));
-  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]][index % 4];
-  const zoomIn = index % 2 === 0;
-  const scale = 1 + 0.12 * intensity * (zoomIn ? p : 1 - p);
-  const tx = dirs[0] * 2.5 * intensity * (p - 0.5), ty = dirs[1] * 2.5 * intensity * (p - 0.5);
-  const style: React.CSSProperties = { width: "100%", height: "100%", objectFit: fit, filter };
-  if (media.type === "video")
-    return <AbsoluteFill style={{ background: "#000" }}><OffthreadVideo src={src(media.src)} volume={volume} style={style} /></AbsoluteFill>;
+  media: MediaT; frames: number; index: number; volume?: number; intensity?: number; filter?: string; area?: Area; tint?: string;
+}> = ({ media, frames, index, volume = 0, intensity = 1, filter, area, tint }) => {
+  const f = useCurrentFrame(); const { width, height } = useVideoConfig();
+  const u = Math.min(width, height) / 1080;
+  const p = Math.min(1, f / Math.max(1, frames)), k = index % 2 === 0 ? p : 1 - p;
+  const ratio = media.width && media.height ? media.width / media.height : null;
+  const isVideo = media.type === "video";
+  const full = !area && ratio !== null && Math.abs(Math.log(ratio / (width / height))) < 0.08;
+  if (full) {
+    const style: React.CSSProperties = { width: "100%", height: "100%", objectFit: "cover", filter };
+    return (
+      <AbsoluteFill style={{ overflow: "hidden", background: "#000" }}>
+        {isVideo ? <OffthreadVideo src={src(media.src)} volume={volume} style={style} />
+          : <Img src={src(media.src)} style={{ ...style, transform: `scale(${1 + 0.05 * intensity * k})` }} />}
+      </AbsoluteFill>
+    );
+  }
+  const z = area ?? FULL, m = area ? 0 : 0.03; // petite marge : le fond flouté encadre l'image
+  const zw = width * (z.w - 2 * m), zh = height * (z.h - 2 * m);
+  const w = ratio ? Math.min(zw, zh * ratio) : zw, h = ratio ? w / ratio : zh;
+  const scale = 1 - 0.05 * Math.min(1.2, intensity) * (1 - k); // le zoom s'arrête à la taille de la zone
+  const back: React.CSSProperties = { position: "absolute", width: "100%", height: "100%", objectFit: "cover", transform: "scale(1.2)", filter: `blur(${40 * u}px) brightness(.55) ${filter ?? ""}` };
+  const front: React.CSSProperties = { width: "100%", height: "100%", objectFit: "contain", display: "block", filter };
   return (
     <AbsoluteFill style={{ overflow: "hidden", background: "#000" }}>
-      {fit === "contain" && <Img src={src(media.src)} style={{ ...style, position: "absolute", objectFit: "cover", filter: `blur(40px) brightness(.6) ${filter ?? ""}`, transform: "scale(1.2)" }} />}
-      <Img src={src(media.src)} style={{ ...style, position: "absolute", transform: `scale(${scale}) translate(${tx}%, ${ty}%)` }} />
+      {isVideo ? <OffthreadVideo src={src(media.src)} muted style={back} /> : <Img src={src(media.src)} style={back} />}
+      {tint && <AbsoluteFill style={{ background: tint }} />}
+      <div style={{ position: "absolute", left: width * (z.x + z.w / 2) - w / 2, top: height * (z.y + z.h / 2) - h / 2, width: w, height: h, transform: `scale(${scale})`,
+        ...(ratio ? { borderRadius: 28 * u, overflow: "hidden", boxShadow: `0 ${24 * u}px ${70 * u}px rgba(0,0,0,.45)` } : {}) }}>
+        {isVideo ? <OffthreadVideo src={src(media.src)} volume={volume} style={front} /> : <Img src={src(media.src)} style={front} />}
+      </div>
     </AbsoluteFill>
   );
 };

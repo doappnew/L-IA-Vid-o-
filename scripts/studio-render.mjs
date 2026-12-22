@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import fs from "node:fs";
 import { analyzeBeats, buildCuts } from "./beats.mjs";
+import { imageSize } from "./image-size.mjs";
 
 const require = createRequire(import.meta.url);
 const FFMPEG = require("ffmpeg-static");
@@ -52,6 +53,9 @@ async function localize(value, ctx) {
   if (value && typeof value === "object") {
     const out = {};
     for (const [k, v] of Object.entries(value)) out[k] = await localize(v, ctx);
+    // Dimensions lues dans le fichier lui-même : la mise en page montre toujours l'image entière.
+    if (value.type === "image" && typeof value.src === "string" && value.src.startsWith("media:"))
+      Object.assign(out, imageSize(fs.readFileSync(path.join(ctx.pub, out.src))) ?? {});
     return out;
   }
   return value;
