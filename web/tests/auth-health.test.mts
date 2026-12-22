@@ -25,3 +25,8 @@ ok("délai dépassé : faux", !(await databaseUp((async () => { throw new Error(
 ok("base active : vrai", await databaseUp(reply(200), 3));
 calls = 0; await databaseUp(reply(200), 4); ok("résultat gardé 60 s", calls === 0);
 await databaseUp(reply(200), 4 + HEALTH_TTL_MS); ok("puis nouvelle lecture", calls === 1);
+
+// Google
+const cb = read("src/app/auth/callback/route.ts"), gb = read("src/components/GoogleButton.tsx");
+ok("Google : retour public, session créée côté serveur", !PRIVATE.some((x) => "/auth/callback".startsWith(x)) && /exchangeCodeForSession\(code\)/.test(cb) && /\/login\?erreur=google/.test(cb));
+ok("Google : bouton caché tant que le fournisseur n'est pas activé", /external\?\.google === true/.test(gb) && /if \(!enabled\) return null/.test(gb));

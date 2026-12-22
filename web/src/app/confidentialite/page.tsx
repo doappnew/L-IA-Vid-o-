@@ -11,6 +11,7 @@ export default function Privacy() {
           <h2>Ce que nous enregistrons</h2>
           <ul>
             <li>votre adresse e-mail et votre mot de passe, chiffré et illisible pour nous ;</li>
+            <li>si vous vous connectez avec Google : votre nom, votre adresse e-mail et votre photo de profil. Nous n'avons jamais accès à votre mot de passe Google ni à vos messages ;</li>
             <li>vos projets, vos fichiers importés, les voix et les vidéos produites ;</li>
             <li>le nombre de vidéos et de demandes à l'IA, pour appliquer les limites de votre formule ;</li>
             <li>le contact et le message que vous laissez dans une demande d'abonnement.</li>

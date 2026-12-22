@@ -275,3 +275,6 @@ details.card>summary::-webkit-details-marker{display:none}
 .pre{white-space:pre-line}
 .legal h2{font-size:18px;margin:26px 0 6px}.legal p,.legal li{overflow-wrap:anywhere}.legal a,.check a,.err a,.legal-links a{text-decoration:underline}
 .legal-links{text-align:center}
+.google .btn{width:100%;min-height:52px;margin:0;background:#fff;color:var(--txt);border:1px solid #747775;font-size:16px}
+.google .mut{font-size:13px;margin:10px 0 0}.auth .google p.mut a{display:inline;min-height:0;text-decoration:underline}
+.or{display:flex;align-items:center;gap:12px;margin:20px 0 4px;color:var(--mut);font-size:14px}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}

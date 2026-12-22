@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { GoogleButton } from "@/components/GoogleButton";
 import { loginError } from "@/lib/auth-messages";
 
 export default function Login() {
@@ -37,6 +38,7 @@ export default function Login() {
     <main className="wrap auth">
       <Image src="/logo-complet.png" alt="DoneStudio" width={140} height={140} className="auth-logo" priority />
       <h1>{mode === "in" ? "Connexion" : "Créer un compte"}</h1>
+      <GoogleButton onError={setError} />
       <form onSubmit={submit} className="card">
         <label htmlFor="email">Email</label>
         <input id="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
