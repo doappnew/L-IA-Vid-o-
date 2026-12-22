@@ -32,4 +32,4 @@ export async function proxy(req: NextRequest) {
   return res;
 }
 
-export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico|api/health|sw.js|manifest.webmanifest|offline.html|.*\\.png$).*)"] };
+export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico|api/health|sw.js|manifest.webmanifest|offline.html|.*\\.(?:png|webp)$).*)"] };

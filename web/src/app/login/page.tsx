@@ -1,8 +1,10 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import Image from "next/image";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { loginError } from "@/lib/auth-messages";
 
 export default function Login() {
   const router = useRouter();
@@ -24,7 +26,7 @@ export default function Login() {
       else { router.push("/dashboard"); router.refresh(); }
     } else {
       const { error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) setError(error.message);
+      if (error) setError(loginError(error));
       else { router.push("/dashboard"); router.refresh(); }
     }
     setBusy(false);
@@ -44,6 +46,7 @@ export default function Login() {
         {error && <p className="err">{error}</p>}
         {info && <p className="okm">{info}</p>}
       </form>
+      {mode === "in" && <p className="mut"><Link href="/mot-de-passe-oublie">Mot de passe oublié ?</Link></p>}
       <p className="mut" style={{ textAlign: "center" }}>
         <a href="#" onClick={(e) => { e.preventDefault(); setMode(mode === "in" ? "up" : "in"); setError(""); setInfo(""); }}>
           {mode === "in" ? "Pas de compte ? Inscrivez-vous" : "Déjà un compte ? Connectez-vous"}

@@ -194,7 +194,7 @@ ok("4 musiques originales présentes", lib.length === 4 && lib.every((t) => exis
 for (const d of ["bureau-bleu", "coucher-soleil", "studio-sombre", "pastel", "nature", "neon"])
   ok(`décor « ${d} » présent (image et vignette)`, existsSync(new URL(`../public/decors/${d}.jpg`, import.meta.url)) && existsSync(new URL(`../public/decors/${d}-mini.webp`, import.meta.url)));
 ok("formats : 9:16 et 16:9 pour la pub appli, 3 formats ailleurs", STUDIOS.find((s) => s.id === "app_ad")!.formats.join() === "9:16,16:9" && STUDIOS.filter((s) => s.adminOnly && s.id !== "app_ad").every((s) => s.formats.length === 3));
-ok("accueil : non-admin → « Bientôt », admin → « Démarrer »", DEFAULT_CARDS.find((s) => s.id === "birthday")!.primary.label === "Bientôt" && cardsFor(true).find((s) => s.id === "birthday")!.primary.href === "/projects/new?studio=birthday");
+ok("accueil : non-admin → « Bientôt », admin → « Démarrer »", DEFAULT_CARDS.find((s) => s.primary.href.endsWith("birthday"))!.primary.label === "Bientôt" && cardsFor(true).find((s) => s.primary.href.endsWith("birthday"))!.primary.href === "/projects/new?studio=birthday");
 ok("accès : non-admin n'ouvre aucun nouveau studio", STUDIOS.filter((s) => s.adminOnly).every((s) => !openTo(s, false)));
 
 /* ---------- Aucune clé dans le code client ---------- */

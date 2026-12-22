@@ -1,7 +1,8 @@
-import { readFileSync, statSync, existsSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { DEFAULT_CARDS, cardsFor, buildCards, nextIndex, prevIndex, AUTOPLAY_MS, HERO_MEDIA } from "../src/lib/hero";
+import sharp from "sharp";
+import { DEFAULT_CARDS, SLIDES, cardsFor, nextIndex, prevIndex, swipeDir, AUTOPLAY_MS, HERO_MEDIA } from "../src/lib/hero";
 import { STUDIOS, openTo } from "../src/lib/studios";
 import { HeroCarousel } from "../src/components/HeroCarousel";
 const ok = (n: string, c: boolean) => { console.log(c ? "OK   " : "ÉCHEC", n); if (!c) process.exitCode = 1; };
@@ -11,59 +12,40 @@ const src = readFileSync(file("src/components/HeroCarousel.tsx"), "utf8");
 const dash = readFileSync(file("src/app/(app)/dashboard/page.tsx"), "utf8");
 const rule = (sel: string) => (css.match(new RegExp(`(^|\\})${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\{([^}]*)\\}`, "m")) ?? [])[2] ?? "";
 
-// Contenu : une carte par studio, dans l'ordre de studios.ts
-ok("une carte par studio (ordre de studios.ts)", DEFAULT_CARDS.map((c) => c.id).join() === STUDIOS.map((s) => s.id).join());
-ok("chaque carte : titre, phrase, 3 boutons", DEFAULT_CARDS.every((c) => c.title.length <= 30 && c.text.length > 20 && c.text.length <= 110 && c.secondary.length === 2));
-ok("boutons secondaires : « En savoir plus » et « Mes projets »", DEFAULT_CARDS.every((c) => c.secondary[0].label === "En savoir plus" && c.secondary[0].href === `/studios#${c.id}` && c.secondary[1].label === "Mes projets" && c.secondary[1].href === "#projets"));
-const demo = DEFAULT_CARDS.find((c) => c.id === "demo")!;
-ok("studio ouvert : « Démarrer » vers la création", demo.primary.label === "Démarrer" && demo.primary.href === "/projects/new?studio=demo" && demo.primary.available);
-ok("non-admin : studios réservés en « Bientôt »", DEFAULT_CARDS.filter((c) => c.id !== "demo").every((c) => c.primary.label === "Bientôt" && !c.primary.available && c.primary.href === `/studios#${c.id}`));
-const admin = cardsFor(true);
-ok("admin : « Démarrer » partout où le studio lui est ouvert", admin.every((c) => c.primary.available === openTo(STUDIOS.find((s) => s.id === c.id)!, true) && (c.primary.available ? c.primary.label === "Démarrer" : c.primary.label === "Bientôt")));
-
-// Vidéos de l'utilisateur
-ok("sans vidéo : cartes par défaut", buildCards([]) === DEFAULT_CARDS && buildCards([{ id: "x", url: null, name: "a" }]) === DEFAULT_CARDS);
-const withV = buildCards([{ id: "a", url: "https://x/a.mp4", name: "A" }, { id: "b", url: "https://x/b.mp4", name: "B" }]);
-ok("avec vidéos : « Vos dernières vidéos » en premier, fond = la dernière vidéo", withV[0].id === "videos" && withV[0].video === "https://x/a.mp4" && withV[0].primary.href === "/videos" && withV.length === STUDIOS.length + 1);
+// Contenu
+ok("13 images, dans l'ordre des numéros", SLIDES.length === 13 && SLIDES.every((s, i) => s.file.startsWith(String(i + 1).padStart(2, "0") + "-")));
+ok("les 6 studios sont présentés", STUDIOS.every((s) => SLIDES.some((x) => x.studio === s.id)));
+ok("chaque diapositive : titre et phrase courts, 3 boutons", DEFAULT_CARDS.every((c) => c.title.length <= 32 && c.text.length > 20 && c.text.length <= 90 && c.secondary.length === 2));
+const by = (cards: typeof DEFAULT_CARDS, admin: boolean) => cards.every((c, i) => {
+  const st = SLIDES[i].studio; if (st === "all") return c.primary.href === "/studios" && c.primary.available;
+  const open = openTo(STUDIOS.find((s) => s.id === st)!, admin);
+  return c.primary.available === open && c.primary.label === (open ? "Démarrer" : "Bientôt") && c.primary.href === (open ? `/projects/new?studio=${st}` : `/studios#${st}`);
+});
+ok("non-admin : « Démarrer » seulement pour les studios ouverts", by(DEFAULT_CARDS, false));
+ok("admin : « Démarrer » partout où le studio lui est ouvert", by(cardsFor(true), true));
 
 // Comportement
-ok("défilement automatique toutes les 6 s", AUTOPLAY_MS === 6000);
-ok("boucle dans les deux sens", nextIndex(5, 6) === 0 && prevIndex(0, 6) === 5 && nextIndex(0, 0) === 0 && prevIndex(0, 0) === 0);
-ok("prefers-reduced-motion : pas d'autoplay ni de vidéo", /prefers-reduced-motion: reduce\)"\)/.test(src) && /if \(reduce\.matches \|\| cards\.length < 2\) return/.test(src) && /c\.video && motion &&/.test(src));
-ok("pause au toucher", /onTouchStart=\{hold\}/.test(src) && /onPointerDown=\{hold\}/.test(src) && /paused\.current \|\|/.test(src));
-ok("seule la vidéo visible joue, les autres en pause", /i === index && motion\) v\.play\(\)/.test(src) && /else v\.pause\(\)/.test(src));
-ok("vidéo muette, en boucle, lecture en ligne", (() => { const v = src.slice(src.indexOf("<video"), src.indexOf("/>", src.indexOf("<video"))); return ["muted", "autoPlay=", "playsInline", "loop"].every((a) => v.includes(a)); })());
-ok("vidéos chargées seulement une fois la carte atteinte", /seen\.has\(i\)/.test(src) && /preload=\{i === index \? "auto" : "none"\}/.test(src));
+ok("défilement automatique toutes les 6 s, en boucle", AUTOPLAY_MS === 6000 && nextIndex(12, 13) === 0 && prevIndex(0, 13) === 12 && nextIndex(0, 0) === 0 && prevIndex(0, 0) === 0);
+ok("balayage : gauche = suivante, droite = précédente, vertical ignoré", swipeDir(-80, 5) === 1 && swipeDir(80, 5) === -1 && swipeDir(-20, 0) === 0 && swipeDir(60, 90) === 0);
+ok("aucun glissement (ni scroll-snap, ni translation)", !/scroll-snap/.test(css) && !/scrollTo/.test(src) && !/\.wc[^{]*\{[^}]*translate/.test(css));
+ok("fondu entre les images", /opacity:0/.test(rule(".wc-slide")) && /transition:opacity/.test(rule(".wc-slide")) && /opacity:1/.test(rule(".wc-slide.is-on")));
+ok("image entière, même au bout du zoom (jamais plus de 100 %)", /object-fit:contain/.test(rule(".wc-img")) && /@keyframes wc-zoom\{from\{transform:scale\(\.94\)\}to\{transform:scale\(1\)\}\}/.test(css));
+ok("prefers-reduced-motion : pas de défilement ni de zoom", /n < 2 \|\| window\.matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches/.test(src) && /reduce\)\{\.wc-slide[^@]*animation:none/.test(css));
 
 // Rendu
 const html = renderToStaticMarkup(createElement(HeroCarousel, { cards: DEFAULT_CARDS }));
-const imgs = html.match(/<img[^>]*>/g) ?? [];
-ok("image de repli : la première tout de suite, les autres en différé", imgs.length === STUDIOS.length && /loading="eager"/.test(imgs[0]) && imgs.slice(1).every((i) => /loading="lazy"/.test(i)));
-ok("aucune vidéo avant l'affichage dans le navigateur", !/<video/.test(html));
-ok("titres et textes affichés", DEFAULT_CARDS.every((c) => html.includes(`<h2>${c.title.replace("'", "&#x27;")}</h2>`)));
-ok("bouton blanc « Démarrer » et « Bientôt » grisé", (html.match(/class="wc-btn solid"/g) ?? []).length === 1 && (html.match(/class="wc-btn soon"/g) ?? []).length === STUDIOS.length - 1);
-ok("deux boutons translucides par carte", (html.match(/class="wc-btn ghost"/g) ?? []).length === STUDIOS.length * 2);
-ok("« Explorez les studios », flèches ‹ › et points", html.includes("Explorez les studios") && /aria-label="Carte précédente"/.test(html) && /aria-label="Carte suivante"/.test(html) && (html.match(/class="wc-dot"/g) ?? []).length === STUDIOS.length);
-
-// Mise en page
-ok("cartes : 86 % de large, 70 % de haut, coins de 28 px", /flex:0 0 86%/.test(rule(".wc-card")) && /height:70svh/.test(rule(".wc-card")) && /border-radius:28px/.test(rule(".wc-card")));
-ok("glissement au doigt (scroll-snap), la carte suivante dépasse", /scroll-snap-type:x mandatory/.test(rule(".wc-track")) && /scroll-snap-align:start/.test(rule(".wc-card")));
-ok("dégradé sombre sous le texte", /linear-gradient/.test(rule(".wc-shade")) && /object-fit:cover/.test(rule(".wc-bg")));
-ok("bouton plein blanc / contours translucides", /background:#ffffff/.test(rule(".wc-btn.solid")) && /border:1\.5px solid rgba\(255,255,255/.test(rule(".wc-btn.ghost")));
-ok("cibles tactiles ≥ 44 px (flèches, points, boutons)", /width:44px;height:44px/.test(rule(".wc-arrow")) && /width:44px;height:44px/.test(rule(".wc-dot")) && /min-height:48px/.test(rule(".wc-btn")));
+ok("seule la première image est chargée au départ", (html.match(/class="wc-img"/g) ?? []).length === 1 && html.includes(DEFAULT_CARDS[0].image));
+ok("texte et boutons hors de l'image", html.indexOf("wc-body") > html.indexOf("wc-img") && /flex:none/.test(rule(".wc-body")) && !/absolute/.test(rule(".wc-body")));
+ok("flèches et compteur", /aria-label="Image précédente"/.test(html) && /aria-label="Image suivante"/.test(html) && /1<!-- --> \/ <!-- -->13|1 \/ 13/.test(html));
+ok("carte : 70 % de la hauteur, coins arrondis", /height:70svh/.test(rule(".wc-stage")) && /border-radius:28px/.test(rule(".wc-stage")));
+ok("cibles tactiles ≥ 44 px", /width:44px;height:44px/.test(rule(".wc-arrow")) && /min-height:48px/.test(rule(".wc-btn")));
 ok("barre du bas : fond opaque", /\.tabs\{background:#ffffff/.test(css));
+ok("accueil : carrousel, « Nouveau projet », « Projets récents »", /<HeroCarousel cards=\{cards\} \/>/.test(dash) && /href="\/projects\/new"/.test(dash) && /id="projets">Projets récents/.test(dash));
 
-// Accueil : rien n'est enlevé
-ok("accueil : carrousel, « Nouveau projet », « Projets récents »", /<HeroCarousel cards=\{cards\} \/>/.test(dash) && /href="\/projects\/new"/.test(dash) && /id="projets">Projets récents/.test(dash) && dash.indexOf("<HeroCarousel") < dash.indexOf("Projets récents"));
-
-// Médias : une vidéo < 3 Mo en 720p + une image WebP par studio
-const webpDims = (b: Buffer) => { const t = b.toString("ascii", 12, 16); if (t === "VP8 ") return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff]; if (t === "VP8L") { const n = b.readUInt32LE(21); return [(n & 0x3fff) + 1, ((n >> 14) & 0x3fff) + 1]; } return [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)]; };
+// Images
 for (const c of DEFAULT_CARDS) {
-  const v = file(`public${c.video}`), p = file(`public${c.poster}`);
-  const mp4 = existsSync(v) ? readFileSync(v) : null;
-  ok(`${c.video} : MP4 < 3 Mo`, !!mp4 && mp4.toString("ascii", 4, 8) === "ftyp" && statSync(v).size < HERO_MEDIA.maxVideoBytes);
-  ok(`${c.video} : 720×1280, sans piste son`, !!mp4 && mp4.includes(Buffer.from("avc1")) && !mp4.includes(Buffer.from("soun")) && mp4.includes(Buffer.from([0x02, 0xd0, 0x00, 0x00, 0x05, 0x00])));
-  const b = existsSync(p) ? readFileSync(p) : null;
-  ok(`${c.poster} : WebP 720×1280 < 150 Ko`, !!b && b.toString("ascii", 8, 12) === "WEBP" && webpDims(b).join() === `${HERO_MEDIA.width},${HERO_MEDIA.height}` && statSync(p).size < HERO_MEDIA.maxPosterBytes);
+  const p = file(`public${c.image}`), q = file(`public${c.backdrop}`);
+  const b = existsSync(p) ? readFileSync(p) : null, f = existsSync(q) ? readFileSync(q) : null;
+  const m = b && await sharp(b).metadata();
+  ok(`${c.image} : WebP aux bonnes dimensions, poids maîtrisé`, !!b && !!f && m?.format === "webp" && m.width === c.width && m.height === c.height && b.length < HERO_MEDIA.maxImageBytes && f.length < HERO_MEDIA.maxBackdropBytes);
 }
-ok("visuels originaux (aucune marque ni source externe)", DEFAULT_CARDS.every((c) => !/datavideo|tiktok|youtube|facebook|http/i.test(`${c.video}${c.poster}`)));

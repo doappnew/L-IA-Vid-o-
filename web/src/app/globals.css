@@ -170,21 +170,22 @@ a.card:active,.btn:active,.pill:active,.tab:active{transform:scale(.98)}
 .tabs{background:#ffffff;box-shadow:0 -6px 20px rgba(17,24,39,.06)}
 .side .tabs{box-shadow:none}
 
-/* Carrousel de bienvenue : cartes plein écran (70 % de la hauteur, 86 % de la largeur), la suivante dépasse à droite */
-.wc{position:relative;margin:0 -16px 8px}
-.wc-track{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:4px 16px 14px;scroll-padding-inline:16px;
-  -webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain}
-.wc-track::-webkit-scrollbar{display:none}
-.wc-card{position:relative;flex:0 0 86%;height:70vh;height:70svh;min-height:440px;max-height:780px;border-radius:28px;overflow:hidden;scroll-snap-align:start;scroll-snap-stop:always;
-  isolation:isolate;box-shadow:0 14px 34px rgba(1,3,26,.28);
-  background:radial-gradient(90% 60% at 70% 25%,#2938e3 0%,rgba(41,56,227,0) 65%),radial-gradient(70% 45% at 25% 85%,rgba(255,176,31,.28) 0%,rgba(255,176,31,0) 70%),linear-gradient(160deg,#01031a,#0a1257)}
-.wc-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
-.wc-shade{position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(1,3,26,.05) 0%,rgba(1,3,26,.3) 35%,rgba(1,3,26,.86) 62%,rgba(1,3,26,.97) 100%)}
-.wc-videos .wc-shade{background:linear-gradient(180deg,rgba(1,3,26,.35) 0%,rgba(1,3,26,.6) 35%,rgba(1,3,26,.9) 60%,rgba(1,3,26,.97) 100%)}
-.wc-body{position:absolute;left:0;right:0;bottom:0;padding:22px 20px 22px;color:#fff;text-align:center;display:flex;flex-direction:column;align-items:center}
-.wc-body h2{margin:0;font-size:30px;line-height:1.1;letter-spacing:-.02em;text-wrap:balance}
-.wc-body p{margin:8px 0 18px;font-size:15px;line-height:1.4;color:#e5e9ff;max-width:32ch;text-wrap:balance}
-.wc-actions{display:flex;flex-direction:column;gap:10px;width:100%;max-width:340px}
+/* Carrousel d'accueil : fondu et zoom lent, sans glissement. L'image est entière, le reste de la carte est son flou. */
+.wc{position:relative;margin:0 0 12px}
+.wc-stage{position:relative;height:70vh;height:70svh;min-height:470px;max-height:780px;border-radius:28px;overflow:hidden;isolation:isolate;touch-action:pan-y;
+  background:#01031a;box-shadow:0 14px 34px rgba(1,3,26,.28)}
+.wc-slide{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;visibility:hidden;transition:opacity 1.1s ease,visibility 0s 1.1s}
+.wc-slide.is-on{opacity:1;visibility:visible;z-index:1;transition:opacity 1.1s ease}
+.wc-back{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
+.wc-frame{flex:1 1 0;min-height:0;display:flex;align-items:center;justify-content:center}
+.wc-img{display:block;width:100%;height:100%;object-fit:contain;transform:scale(.94)}
+.wc-slide.is-on .wc-img,.wc-slide.is-prev .wc-img{animation:wc-zoom 7.1s linear forwards}
+@keyframes wc-zoom{from{transform:scale(.94)}to{transform:scale(1)}}
+.wc-body{flex:none;padding:18px 18px 20px;color:#fff;text-align:center;display:flex;flex-direction:column;align-items:center;background:linear-gradient(180deg,rgba(1,3,26,0),rgba(1,3,26,.72) 30%,rgba(1,3,26,.9))}
+.wc-body h2{margin:0;font-size:26px;line-height:1.15;letter-spacing:-.02em;text-wrap:balance}
+.wc-body p{margin:6px 0 16px;font-size:15px;line-height:1.4;color:#e5e9ff;max-width:36ch;text-wrap:balance}
+.wc-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:400px}
+.wc-actions .wc-btn:first-child{grid-column:1/-1}
 .wc-btn{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:999px;font-weight:700;font-size:16px;text-decoration:none;
   transition:transform .2s var(--ease),background-color .2s var(--ease)}
 .wc-btn:active{transform:scale(.98)}
@@ -192,19 +193,15 @@ a.card:active,.btn:active,.pill:active,.tab:active{transform:scale(.98)}
 .wc-btn.soon{background:rgba(255,255,255,.22);color:rgba(255,255,255,.78);border:1px solid rgba(255,255,255,.3)}
 .wc-btn.ghost{background:rgba(255,255,255,.1);color:#fff;border:1.5px solid rgba(255,255,255,.6);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .wc-btn.ghost:hover{background:rgba(255,255,255,.2)}
-.wc-btn:focus-visible,.wc-arrow:focus-visible,.wc-dot:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-.wc-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px}
-.wc-label{margin:0;font-weight:700;font-size:17px}
-.wc-arrows{display:flex;gap:8px}
+.wc-btn:focus-visible,.wc-arrow:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.wc-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0 0}
+.wc-label{margin:0;font-weight:700;font-size:15px;white-space:nowrap}
+.wc-arrows{display:flex;align-items:center;gap:8px}
+.wc-count{min-width:52px;text-align:center;font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums}
 .wc-arrow{width:44px;height:44px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--night);font-size:26px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0 0 3px}
 .wc-arrow:hover{border-color:var(--blue);color:var(--blue)}
-.wc-dots{display:flex;justify-content:center;flex-wrap:wrap}
-.wc-dot{width:44px;height:44px;padding:0;border:0;background:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
-.wc-dot span{width:7px;height:7px;border-radius:999px;background:#c3c8d6;transition:width .25s var(--ease),background-color .25s var(--ease)}
-.wc-dot[aria-current="true"] span{width:22px;background:var(--blue)}
-@media (min-width:600px){.wc-card{flex-basis:min(86%,440px)}.wc-body h2{font-size:34px}}
-@media (min-width:900px){.wc{margin:0 0 8px}.wc-track{padding-inline:0;scroll-padding-inline:0}.wc-nav{padding:0}}
-@media (prefers-reduced-motion: reduce){.wc-track{scroll-behavior:auto}.wc-btn,.wc-dot span{transition:none}}
+@media (min-width:600px){.wc-body h2{font-size:32px}}
+@media (prefers-reduced-motion: reduce){.wc-slide,.wc-slide.is-on,.wc-btn{transition:none}.wc-slide .wc-img,.wc-slide.is-on .wc-img,.wc-slide.is-prev .wc-img{animation:none;transform:none}}
 .dash-hello{display:flex;align-items:baseline;gap:8px;margin:-4px 0 8px}
 .dash-hello h1{margin:0;font-size:22px}
 .dash-hello p{margin:0}
