@@ -1,0 +1,3 @@
+Cadrage automatique au toucher (dans le navigateur) et suivi des zones (scripts/matting/follow.mjs).
+image.onnx, toucher.onnx : MobileSAM (ChaoningZhang/MobileSAM, licence Apache 2.0), exportés pour des images de 768 px, poids sur 8 bits.
+ort*.* : onnxruntime-web 1.31.1 (Microsoft, licence MIT), fichiers non modifiés.

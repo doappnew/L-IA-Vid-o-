@@ -300,3 +300,8 @@ details.card>summary::-webkit-details-marker{display:none}
 .placer-spots,.placer-row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.placer-spots .btn{width:auto;margin:0}
 .placer .chip{min-height:44px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--txt);padding:0 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .placer input[type=range]{width:100%;accent-color:var(--blue);min-height:44px;padding:0}
+.placer .chip.on{border-color:var(--blue);background:#eef0ff;color:var(--blue)}
+.placer-dot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.45),0 1px 6px rgba(0,0,0,.5);pointer-events:none;animation:dot 1.8s ease-in-out infinite}
+@keyframes dot{50%{box-shadow:0 0 0 9px rgba(255,255,255,.12),0 1px 6px rgba(0,0,0,.5)}}
+@media (prefers-reduced-motion:reduce){.placer-dot{animation:none}}
+.placer-row .btn{width:auto;margin:0}.placer-undo{align-items:center}

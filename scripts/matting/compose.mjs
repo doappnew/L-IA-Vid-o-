@@ -109,7 +109,7 @@ export function stabilize(alpha, prevAlpha, rgb, prevRgb, W, H, strength = 0.6) 
  * Zones « fantômes » : une LARGE surface à moitié transparente (manche, meuble) mélange le sujet et le décor. On y tranche
  * progressivement. Les bords fins (cheveux, flou de mouvement) sont étroits : ils gardent leur transparence d'origine.
  */
-export function resolveGhosts(alpha, W, H) {
+export function resolveGhosts(alpha, W, H, fgr, src) {
   const cell = 8, r = Math.max(1, Math.round((Math.max(W, H) * 0.02) / cell));
   const { g, gw, gh } = cells(W, H, cell, (i) => (alpha[i] > 0.05 && alpha[i] < 0.95 ? 1 : 0));
   const s = blur(g, gw, gh, r);
@@ -119,7 +119,8 @@ export function resolveGhosts(alpha, W, H) {
   for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) {
     const a = alpha[i]; if (a <= 0.02 || a >= 0.98) continue;
     const m = smoothstep(0.5, 0.8, sample(s, gw, gh, x / cell - 0.5, y / cell - 0.5));
-    if (m > 0) { alpha[i] = a + (smoothstep(0.35, 0.65, a) - a) * m; changed++; }
+    if (m <= 0) continue; const v = (alpha[i] = a + (smoothstep(0.35, 0.65, a) - a) * m); changed++;
+    if (fgr && v > a) { const k = m * v, N = W * H; for (let c = 0; c < 3; c++) fgr[i + c * N] += (src[i + c * N] - fgr[i + c * N]) * k; } // zone rendue pleine : sa vraie couleur est celle de l'image
   }
   return changed;
 }
@@ -238,7 +239,7 @@ export function polygonMask(polys, W, H, soft = 3) {
 /** Applique les contraintes de l'utilisateur : ce qui est « enlevé » disparaît, ce qui est « gardé » reste avec ses couleurs d'origine. */
 export function applyZones(alpha, fgr, src, keep, erase, N) {
   if (erase) for (let i = 0; i < N; i++) if (erase[i]) alpha[i] *= 1 - erase[i];
-  if (keep) for (let i = 0; i < N; i++) { const k = keep[i]; if (k <= alpha[i]) continue; const m = (k - alpha[i]) / k; for (let c = 0; c < 3; c++) fgr[i + c * N] += (src[i + c * N] - fgr[i + c * N]) * m; alpha[i] = k; }
+  if (keep) for (let i = 0; i < N; i++) { const k = keep[i]; if (!k) continue; for (let c = 0; c < 3; c++) fgr[i + c * N] += (src[i + c * N] - fgr[i + c * N]) * k; if (k > alpha[i]) alpha[i] = k; } // couleurs d'origine dans toute la zone : là où RVM voyait du décor, son `fgr` n'a pas de sens
 }
 
 /** Fond progressif des bords de la prise qui tombent dans la sortie. */

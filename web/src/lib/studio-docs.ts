@@ -117,8 +117,12 @@ export const ProductAdDoc = z.object({
 export type ProductAdDocT = z.infer<typeof ProductAdDoc>;
 
 /* ---------- Vidéo créateur ---------- */
-export const MAX_ZONES = 8, MAX_POINTS = 80;
-const Zones = z.array(z.array(z.tuple([z.number().min(-0.01).max(1.01), z.number().min(-0.01).max(1.01)])).min(3).max(MAX_POINTS)).max(MAX_ZONES).default([]);
+export const MAX_ZONES = 12, MAX_POINTS = 160;
+const Pts = z.array(z.tuple([z.number().min(-0.01).max(1.01), z.number().min(-0.01).max(1.01)])).min(3).max(MAX_POINTS);
+/** Zone : contour, et pour un objet cadré automatiquement le point touché (`at`) et l'instant (`t`), qui permettent de le suivre dans la vidéo. */
+const Zone = z.union([Pts.transform((p) => ({ p })), z.object({ p: Pts, at: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional(), t: z.number().min(0).max(600).optional() })]);
+export type ZoneT = { p: [number, number][]; at?: [number, number]; t?: number };
+const Zones = z.array(Zone).max(MAX_ZONES).default([]).transform((l): ZoneT[] => l);
 export const CreatorDoc = z.object({
   studio: z.literal("creator"), ...base,
   sourceAssetId: Id.nullable().default(null),

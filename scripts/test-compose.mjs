@@ -1,6 +1,7 @@
 // Tests des calculs du remplacement d'arrière-plan (sans modèle ni vidéo). Lancement : node scripts/test-compose.mjs
 import * as C from "./matting/compose.mjs";
 import * as P from "../web/src/lib/placement.mjs";
+import { anchors, expandMask, pickNext } from "./matting/follow.mjs";
 import { RvmEngine } from "./matting/rvm.mjs";
 let ok = 0, ko = 0;
 const t = (name, v) => { if (v) ok++; else { ko++; console.error("ÉCHEC :", name); } };
@@ -110,5 +111,12 @@ const both = Float32Array.of(0); C.applyZones(both, new Float32Array(3), new Flo
 const im = Buffer.from([10, 10, 10, 10, 10, 10]); C.restoreFront(im, Buffer.from([200, 100, 50, 200, 100, 50]), Float32Array.of(1, 0)); t("premier plan du décor remis devant", [...im].join() === "200,100,50,10,10,10");
 t("lumière : accord léger et borné", [[[0, 0, 0], [255, 255, 255]], [[255, 40, 0], [20, 20, 90]], [[128, 128, 128], [128, 128, 128]]].every(([a, b]) => P.lightGain(a, b).every((v) => v >= 0.72 && v <= 1.19)) && P.lightGain([128, 128, 128], [128, 128, 128]).every((v) => Math.abs(v - 1) < 1e-9));
 const ed = new Float32Array(10000).fill(1); C.fadeEdges(ed, 100, 100, { left: true }, 0.1); t("bord de prise adouci d'un seul côté", ed[5000] < 0.05 && ed[5015] === 1 && ed[5099] === 1);
+
+// Suivi des objets cadrés
+const Q = 192, sq = (x0, y0, n) => { const m = new Float32Array(Q * Q).fill(-6); for (let y = y0; y < y0 + n; y++) for (let x = x0; x < x0 + n; x++) m[y * Q + x] = 6; return m; };
+const an = anchors(sq(40, 30, 20), 192, 108); t("repères : boîte exacte, point au cœur", an.box.join() === "40,30,60,50" && Math.abs(an.at[0] - 50) <= 1 && Math.abs(an.at[1] - 40) <= 1); t("repères : masque vide", anchors(new Float32Array(Q * Q).fill(-1), 192, 108) === null);
+const pv = sq(40, 30, 20); t("suivi : cadrage le plus proche choisi", pickNext([sq(100, 60, 20), sq(43, 31, 20), sq(20, 10, 80)], [0.99, 0.9, 0.95], pv, 400)?.[31 * Q + 62] === 6); t("suivi : objet disparu reconnu", pickNext([sq(120, 60, 20)], [0.99], pv, 400) === null);
+const i8 = (m) => Int8Array.from(m, (v) => v * 12), ex = expandMask(i8(pv), i8(pv), 0, 768, 432, 384, 216); t("masque agrandi à sa place", ex[80 * 384 + 100] === 1 && ex[80 * 384 + 140] === 0 && ex[20 * 384 + 100] === 0);
+const col = new Float32Array(3).fill(0), a1 = Float32Array.of(1); C.applyZones(a1, col, new Float32Array(3).fill(0.8), Float32Array.of(1), null, 1); t("zone gardée : couleur d'origine même là où le modèle était sûr", Math.abs(col[0] - 0.8) < 1e-6);
 
 console.log(`${ok} vérifications OK, ${ko} échec(s).`); process.exit(ko ? 1 : 0);

@@ -3,6 +3,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { unsupportedClaims } from "../src/lib/claims";
 import { buildAdScript, fitDurations, type AdContext } from "../src/lib/ad-script";
 import { buildProductScript, type ProductContext } from "../src/lib/product-analysis";
+import { contains, maskPolygon } from "../src/lib/contour";
 import { spotsFor } from "../src/lib/spots";
 import { PlaceAnswer } from "../src/lib/place-ai";
 import { DECORS, DECOR_IDS } from "../src/lib/library";
@@ -218,14 +219,30 @@ ok("accès : non-admin n'ouvre aucun nouveau studio", STUDIOS.filter((s) => s.ad
 {
   const vid = [{ id: U(6), kind: "video", storage_path: "u/p/v.mp4", filename: "v.mp4", meta: { durationSec: 10, width: 1080, height: 1920, hasAudio: true } }] as any;
   const d0 = DOCS.creator.parse({ studio: "creator", format: "9:16", sourceAssetId: U(6) }), tri = [[0, 0], [1, 0], [1, 1]] as [number, number][];
-  const p0: any = checkDoc(d0, vid, {}).plan, p1: any = checkDoc({ ...d0, placement: { x: 0.4, y: 0.6, w: 0.9, rot: 5, flip: true }, keep: [tri], front: [tri] }, vid, {}).plan;
+  const p0: any = checkDoc(d0, vid, {}).plan, p1: any = checkDoc({ ...d0, placement: { x: 0.4, y: 0.6, w: 0.9, rot: 5, flip: true }, keep: [{ p: tri }], front: [{ p: tri }] }, vid, {}).plan;
   ok("placement : automatique par défaut, sans zone", p0.placement === null && p0.keep.length === 0 && p0.light && p0.shadow);
   ok("placement : position et zones transmises au moteur", p1.placement.x === 0.4 && p1.placement.flip && p1.keep.length === 1 && p1.front.length === 1);
   const bad = (x: object) => !DOCS.creator.safeParse({ ...d0, ...x }).success;
-  ok("placement : valeurs hors limites refusées", bad({ placement: { x: 9, y: 0, w: 1, rot: 0, flip: false } }) && bad({ keep: [[[0, 0], [1, 1]]] }) && bad({ keep: Array(9).fill(tri) }) && bad({ front: [[[0, 0], [5, 0], [1, 1]]] }) && bad({ decorView: { x: 0, y: 0, zoom: 9 } }));
+  ok("placement : valeurs hors limites refusées", bad({ placement: { x: 9, y: 0, w: 1, rot: 0, flip: false } }) && bad({ keep: [[[0, 0], [1, 1]]] }) && bad({ keep: Array(13).fill(tri) }) && bad({ front: [[[0, 0], [5, 0], [1, 1]]] }) && bad({ decorView: { x: 0, y: 0, zoom: 9 } }));
   ok("places : toutes dans l'image, décors existants", DECOR_IDS.every((id) => spotsFor(id).length >= 2 && spotsFor(id).every((s) => s.x > 0 && s.x < 1 && s.y > 0.3 && s.y <= 1 && s.h > 0.1 && s.h <= 1)));
   const a = { personPose: "standing", places: [{ label: "Canapé", pose: "sitting", x: 0.5, y: 0.8, h: 0.4 }] };
   ok("IA : réponse contrôlée, coordonnées absurdes refusées", PlaceAnswer.safeParse(a).success && !PlaceAnswer.safeParse({ ...a, places: [{ ...a.places[0], x: 40 }] }).success && !PlaceAnswer.safeParse({ personPose: "volante", places: [] }).success);
+}
+
+/* ---------- Cadrage automatique ---------- */
+{
+  const W = 192, disc = (cx: number, cy: number, r: number, m = new Float32Array(W * W).fill(-5)) => { for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { const v = r - Math.hypot(x + 0.5 - cx, y + 0.5 - cy); if (v > -5) m[y * W + x] = Math.max(m[y * W + x], v); } return m; };
+  const c = maskPolygon(disc(90, 50, 30), W, 192, 108, 160)!; const rs = c.p.map(([x, y]) => Math.hypot(x * 192 - 90, y * 108 - 50));
+  ok(`contour d'un disque à moins d'une case (${Math.min(...rs).toFixed(1)}–${Math.max(...rs).toFixed(1)} pour 30, ${c.p.length} points)`, rs.every((r) => Math.abs(r - 30) < 1) && Math.abs(c.share - (Math.PI * 900) / (192 * 108)) < 0.005);
+  const cut = maskPolygon(disc(0, 108, 40), W, 192, 108, 160)!; ok("objet coupé par le cadre : contour jusqu'au bord", cut.p.some(([x, y]) => x === 0 && y > 0.99) && cut.p.some(([x]) => x > 0.2));
+  ok("plusieurs morceaux : le plus grand est gardé", maskPolygon(disc(150, 80, 8, disc(50, 50, 25)), W, 192, 108, 160)!.p.every(([x]) => x < 0.5));
+  ok("rien de net : aucun contour", maskPolygon(new Float32Array(W * W).fill(-3), W, 192, 108, 160) === null);
+  ok("limite de points respectée", maskPolygon(disc(90, 50, 45), W, 192, 108, 12)!.p.length <= 12);
+  ok("point dans une zone", contains(c.p, 90 / 192, 50 / 108) && !contains(c.p, 0.9, 0.9));
+  const z = (keep: unknown) => DOCS.creator.safeParse({ studio: "creator", format: "9:16", keep }), t: [number, number][] = [[0, 0], [1, 0], [1, 1]];
+  const old = z([t]), now = z([{ p: t, at: [0.7, 0.4], t: 1.5 }]);
+  ok("zones : anciens projets lus, objet cadré avec point et instant", old.success && old.data.keep[0].p.length === 3 && now.success && now.data.keep[0].t === 1.5 && !z([{ p: t, at: [4, 0] }]).success);
+  ok("modèles du cadrage présents, moteur hébergé par le site", ["worker.js", "image.onnx", "toucher.onnx", "ort.wasm.min.js", "ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.mjs"].every((f) => existsSync(new URL(`../public/cadrage/${f}`, import.meta.url))));
 }
 
 /* ---------- Aucune clé dans le code client ---------- */

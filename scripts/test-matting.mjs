@@ -13,7 +13,7 @@ const person = path.join(root, "scripts/fixtures/personne.mp4"), background = f(
 const pixels = (file, n) => { const b = ff("-i", file, "-vf", `select=eq(n\\,${n})`, "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"); return b; };
 const count = (file) => ff("-i", file, "-an", "-vf", "scale=2:2", "-pix_fmt", "gray", "-f", "rawvideo", "-").length / 4;
 const go = (source, o = {}) => replaceBackground({ source, background, out: f("sortie.mp4"), width: 540, height: 960, workDir: dir, modelsDir: path.join(root, "out/modeles"), quality: "performance", ...o });
-const leftovers = () => fs.readdirSync(dir).filter((x) => /sujet-|partiel|vues\.mkv|resultat\.mkv/.test(x));
+const leftovers = () => fs.readdirSync(dir).filter((x) => /sujet-|images\.raw|partiel|vues\.mkv|resultat\.mkv/.test(x));
 
 try {
   // Cadences et son
@@ -41,6 +41,13 @@ try {
   await go(f("v24.mp4"), { placement: { x: 0.5, y: 0.5, w: 1, rot: 0, flip: false }, maxSec: 0.2, keep: [[[0, 0], [0.3, 0], [0.3, 0.3], [0, 0.3]]], erase: [[[0.2, 0.3], [0.9, 0.3], [0.9, 1], [0.2, 1]]] });
   t("zone gardée visible, zone enlevée remplacée par le décor", !red(at2(f("sortie.mp4"), 2, 90, 270)) && red(at2(f("sortie.mp4"), 2, 300, 650)));
   msg0 = ""; await go(f("v24.mp4"), { placement: { x: -0.5, y: 0.5, w: 0.1, rot: 0, flip: false }, maxSec: 0.2 }).catch((e) => (msg0 = e.message)); t("personne hors de l'image : refus clair", /hors de l'image/.test(msg0));
+  // Objet cadré au toucher : suivi pendant qu'il se déplace (carré bleu qui traverse l'image)
+  ff("-i", person, "-f", "lavfi", "-i", "color=0x1040E0:s=50x50:r=30", "-filter_complex", "[0:v][1:v]overlay=x=10+130*t:y=20:shortest=1", "-t", "1.2", "-c:v", "libx264", "-crf", "14", f("carre.mp4"));
+  const cube = (t0) => { const x = 10 + 130 * t0; return { p: [[x, 20], [x + 50, 20], [x + 50, 70], [x, 70]].map(([u, v]) => [u / 360, v / 360]), at: [(x + 25) / 360, 45 / 360], t: t0 }; }, blue = (c) => c[2] > 150 && c[0] < 90;
+  q = await go(f("carre.mp4"), { placement: { x: 0.5, y: 0.5, w: 1, rot: 0, flip: false }, keep: [cube(0.5)] });
+  const cx = (n) => Math.round((10 + 130 * (n / 30) + 25) * 1.5), cy = Math.round(45 * 1.5 + 210);
+  t(`objet suivi du début à la fin (perdu ${q.stats.suiviPerdu})`, blue(at2(f("sortie.mp4"), 2, cx(2), cy)) && blue(at2(f("sortie.mp4"), 32, cx(32), cy)) && red(at2(f("sortie.mp4"), 32, cx(2) - 20, cy))); // (à droite au début : la tête de la personne, gardée)
+  await go(f("carre.mp4"), { placement: { x: 0.5, y: 0.5, w: 1, rot: 0, flip: false }, erase: [cube(0.5)], maxSec: 0.6 }); t("objet enlevé pendant son déplacement", red(at2(f("sortie.mp4"), 2, cx(2), cy)) && red(at2(f("sortie.mp4"), 15, cx(15), cy)));
   // Rotation du téléphone
   ff("-i", person, "-vf", "scale=360:480,setsar=1,transpose=1", "-t", "0.4", "-c:v", "libx264", f("couche.mp4")); ff("-display_rotation", "90", "-i", f("couche.mp4"), "-c", "copy", f("tourne.mp4"));
   const rot = await go(f("tourne.mp4")); t(`rotation appliquée (${rot.stats.source})`, rot.stats.source.startsWith("360×480")); t("vidéo sans son : signalée", rot.notes.some((x) => /pas de son/.test(x)));

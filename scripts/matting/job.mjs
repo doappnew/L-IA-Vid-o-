@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { MODELS, ObjectFinder, RvmEngine, fetchModel } from "./rvm.mjs";
 import { EDGE, SHADOW, decorCrop, decorToOutput, innerEdges, lightGain, placementRect } from "../../web/src/lib/placement.mjs";
+import { FOLLOW_SIDE, expandMask, follow, frameFile } from "./follow.mjs";
 import { applyZones, castShadow, chooseRatio, compositeOver, fadeEdges, polygonMask, restoreFront, featherSides, heldObjects, mergeObjects, placeSubject, premultiply, resolveGhosts, shrink, shrinkGray, stabilize, subjectBox, unionBox } from "./compose.mjs";
 
 const FFMPEG = createRequire(import.meta.url)("ffmpeg-static");
@@ -107,7 +108,7 @@ class DebugWriter {
  * @param o.budgetSec                    temps de calcul visé ; au-delà, le mode auto allège le travail
  * @returns { fps, frames, durationSec, layout, stats, notes }
  */
-export async function replaceBackground({ source, background, out, width, height, workDir, modelsDir, quality = "auto", keepObjects = false, stabilise = true, debugFile = null, budgetSec = 2700, maxSide = MAX_SIDE, placement = null, decorView, keep = [], erase = [], front = [], light = false, shadow = false, maxSec = Infinity, signal, onProgress = () => {} }) {
+export async function replaceBackground({ source, background, out, width, height, workDir, modelsDir, quality = "auto", keepObjects = false, stabilise = true, debugFile = null, budgetSec = 2700, maxSide = MAX_SIDE, placement = null, decorView, keep: keepZones = [], erase: eraseZones = [], front: frontZones = [], light = false, shadow = false, maxSec = Infinity, signal, onProgress = () => {} }) {
   const info = await probe(source), notes = [], pipes = new Pipes(signal);
   if (!info.durationSec) throw new Error("Durée de la vidéo source illisible.");
   const fps = workFps(info.fps), clip = Math.min(info.durationSec, maxSec), total = Math.max(1, Math.round(clip * fps));
@@ -115,9 +116,20 @@ export async function replaceBackground({ source, background, out, width, height
   if (!info.audio) notes.push("La vidéo source n'a pas de son.");
   const [w0, h0] = await displaySize(source), k = Math.min(1, maxSide / Math.max(w0, h0));
   const W = Math.max(16, Math.round((w0 * k) / 2) * 2), H = Math.max(16, Math.round((h0 * k) / 2) * 2), N = W * H;
+  const share0 = keepZones.concat(eraseZones).some((z) => z.at) ? 0.25 : 0; // part de l'avancement prise par le suivi
   const subject = path.join(workDir, `sujet-${process.pid}-${Date.now()}.mkv`), partial = `${out}.partiel.mp4`;
+  // Zones : simple contour (dessin au doigt), ou { p, at, t } pour un objet cadré automatiquement, à suivre dans la vidéo.
+  const zone = (z) => (Array.isArray(z) ? { p: z } : z), all = [keepZones.map(zone), eraseZones.map(zone)], [keep, erase] = all.map((l) => l.filter((z) => !z.at).map((z) => z.p)), front = frontZones.map((z) => zone(z).p);
+  const tracked = all.flatMap((l, kind) => l.filter((z) => z.at).map((z) => ({ ...z, kind }))), small = `${subject}.images.raw`; let followed = null, tf = 10, sw = 0, sh = 0;
   let engine, finder, debugFrame = null, ok = false;
   try {
+    if (tracked.length) {
+      // ---- 0. Suivi des objets cadrés ----
+      const q = FOLLOW_SIDE / Math.max(w0, h0); sw = Math.round(w0 * q); sh = Math.round(h0 * q); if (clip > 40) tf = 6;
+      await pipes.start(["-i", source, "-an", "-t", String(clip), "-vf", `fps=${tf}:start_time=0,scale=${sw}:${sh}:flags=area`, "-pix_fmt", "rgb24", "-f", "rawvideo", small]).done;
+      const file = frameFile(small, sw, sh); try { followed = await follow({ zones: tracked, ...file, fps: tf, w: sw, h: sh, signal, onProgress: (v) => onProgress(v * share0) }); } finally { file.close(); fs.rmSync(small, { force: true }); }
+      followed.lost.forEach((n, i) => { if (n > followed.masks[i].length * 0.4) notes.push("Un objet cadré n'est pas visible pendant une partie de la vidéo : sa dernière position est gardée."); });
+    }
     engine = await RvmEngine.load(await fetchModel(MODELS.rvm, modelsDir));
     if (keepObjects) finder = await ObjectFinder.load(await fetchModel(MODELS.objects, modelsDir));
 
@@ -152,7 +164,7 @@ export async function replaceBackground({ source, background, out, width, height
       let t = Date.now();
       const { src, fgr, pha } = await engine.run(rgb, W, H, ratio); tRvm += Date.now() - t;
       const raw = debugFile ? Float32Array.from(pha) : null;
-      ghosts += resolveGhosts(pha, W, H) / N;
+      ghosts += resolveGhosts(pha, W, H, fgr, src) / N;
       if (finder) {
         t = Date.now();
         if (frames % every === 0) {
@@ -169,18 +181,23 @@ export async function replaceBackground({ source, background, out, width, height
       let sum = 0; for (let i = 0; i < N; i++) sum += pha[i];
       if (prevA) { let c = 0; for (let i = 0; i < N; i++) c += Math.abs(pha[i] - prevA[i]); change += c / N; }
       if (sum / N > 0.03) seen++; // au moins 3 % de l'image : une personne, pas seulement des mains
-      if (keepMask || eraseMask) applyZones(pha, fgr, src, keepMask, eraseMask, N);
-      if (sum / N > 0.03 || keepMask) { box = unionBox(box, subjectBox(pha, W, H)); }
+      let km = keepMask, em = eraseMask;
+      if (followed) { // masques suivis de cet instant, ajoutés aux zones dessinées au doigt
+        const pos = (frames / fps) * tf; tracked.forEach((z, i) => { const l = followed.masks[i], a = Math.min(l.length - 1, Math.floor(pos)), b = Math.min(l.length - 1, a + 1), base = z.kind ? em : km;
+          const m = expandMask(l[a], l[b], pos - a, sw, sh, W, H, z.kind ? 1.5 : 0, base && base !== (z.kind ? eraseMask : keepMask) ? base : base ? Float32Array.from(base) : undefined); if (z.kind) em = m; else km = m; });
+      }
+      if (km || em) applyZones(pha, fgr, src, km, em, N);
+      if (sum / N > 0.03 || km) { box = unionBox(box, subjectBox(pha, W, H)); }
       if (light && frames % 5 === 0) for (let i = 0; i < N; i += 37) { const a = pha[i]; if (a > 0.5) { mean[0] += a * fgr[i]; mean[1] += a * fgr[i + N]; mean[2] += a * fgr[i + 2 * N]; mean[3] += a; } }
       const kept = edges ? Float32Array.from(pha) : pha; if (edges) fadeEdges(kept, W, H, edges, EDGE);
       await pipes.write(enc, premultiply(fgr, kept, N));
       if (debugFile) { debugFrame ??= new DebugWriter(pipes, debugFile, W, H, fps); await debugFrame.push(rgb, raw, fgr, frames); }
       prevA = pha; prevRgb = rgb; frames++; peak = Math.max(peak, process.memoryUsage().rss);
-      onProgress(Math.min(0.9, (0.9 * frames) / total));
+      onProgress(Math.min(0.9, share0 + ((0.9 - share0) * frames) / total));
     }
     await dec.done; await pipes.end(enc);
     if (!frames) throw new Error("Vidéo source illisible.");
-    if (seen < frames * 0.6 && !keepMask) throw new Error(NO_PERSON);
+    if (seen < frames * 0.6 && !keepZones.length) throw new Error(NO_PERSON);
 
     // ---- 2. Composition et export ----
     const d = await new Promise((res, rej) => { const p = pipes.start(["-i", background, "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "-"]), o = []; p.stdout.on("data", (c) => o.push(c)); p.done.then(() => res(Buffer.concat(o)), rej); }).catch(() => Buffer.alloc(0));
@@ -225,11 +242,11 @@ export async function replaceBackground({ source, background, out, width, height
     if (debugFrame) await debugFrame.finish(pipes).catch((e) => notes.push(`Vues de contrôle non créées : ${e.message}`));
     ok = true; onProgress(1);
     return { fps, frames: total, durationSec: total / fps, layout: L, notes, stats: {
-      source: `${w0}×${h0} à ${info.fps} i/s`, travail: `${W}×${H}`, reglage: quality, downsample_ratio: Math.round(ratio * 1000) / 1000, petitCote: side, lumiere: gain?.map((v) => +v.toFixed(3)), msParImage: Math.round((Date.now() - t0) / frames), msRvm: Math.round(tRvm / frames), msObjets: Math.round(tObj / frames),
+      source: `${w0}×${h0} à ${info.fps} i/s`, travail: `${W}×${H}`, reglage: quality, downsample_ratio: Math.round(ratio * 1000) / 1000, petitCote: side, objetsSuivis: tracked.length, suiviPerdu: followed?.lost, lumiere: gain?.map((v) => +v.toFixed(3)), msParImage: Math.round((Date.now() - t0) / frames), msRvm: Math.round(tRvm / frames), msObjets: Math.round(tObj / frames),
       fantomesPct: +((100 * ghosts) / frames).toFixed(2), objetsPct: +((100 * added) / frames).toFixed(2), variationAlpha: +((1000 * change) / Math.max(1, frames - 1)).toFixed(3), memoireMo: Math.round(peak / 1e6), sujet: box } };
   } catch (e) { throw signal?.aborted ? aborted() : e; } finally {
     pipes.close(); debugFrame?.cleanup();
     await engine?.close().catch(() => {}); await finder?.close().catch(() => {});
-    for (const f of [subject, partial, ...(ok ? [] : [out])]) fs.rmSync(f, { force: true });
+    for (const f of [subject, small, partial, ...(ok ? [] : [out])]) fs.rmSync(f, { force: true });
   }
 }
