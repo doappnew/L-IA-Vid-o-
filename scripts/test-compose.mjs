@@ -1,5 +1,6 @@
 // Tests des calculs du remplacement d'arrière-plan (sans modèle ni vidéo). Lancement : node scripts/test-compose.mjs
 import * as C from "./matting/compose.mjs";
+import * as P from "../web/src/lib/placement.mjs";
 import { RvmEngine } from "./matting/rvm.mjs";
 let ok = 0, ko = 0;
 const t = (name, v) => { if (v) ok++; else { ko++; console.error("ÉCHEC :", name); } };
@@ -90,5 +91,24 @@ await A.run(img, 2, 2, 0.5); await A.run(img, 2, 2, 1); t("autre définition : m
 const slow = new RvmEngine(session(30), ort), first = slow.run(img, 2, 2, 0.5); let refused = false; await slow.run(img, 2, 2, 0.5).catch((x) => (refused = /en même temps/.test(x.message))); await first; t("deux images en parallèle refusées", refused);
 const sess = session(), X = new RvmEngine(sess, ort), st = X.states[0]; await X.close(); t("fermeture : états et modèle libérés", st.free === 1 && sess.closed);
 fails("modèle sans « fgr » refusé", () => new RvmEngine({ ...session(), outputNames: ["pha"] }, ort), /fgr/);
+
+// Placement, zones et premier plan
+t("décor : sans déformation, centré", (() => { const c = P.decorCrop(2560, 1440, 1080, 1920); return Math.abs(c.w / c.h - 1080 / 1920) < 1e-9 && Math.abs(c.x - (2560 - c.w) / 2) < 1e-6 && c.y === 0; })());
+let off = 0; for (let i = 0; i < 3000; i++) { // la personne arrive exactement à la place choisie, à la bonne hauteur
+  const [w, h] = [[1280, 720], [720, 1280], [720, 1600]][i % 3], [W2, H2] = [[1080, 1920], [1920, 1080], [1080, 1080]][(i / 3 | 0) % 3], s = { label: "x", pose: "standing", x: 0.2 + Math.random() * 0.6, y: 0.6 + Math.random() * 0.4, h: 0.3 + Math.random() * 0.4 };
+  const b = { l: Math.random() * 0.4, t: Math.random() * 0.4, r: 0.6 + Math.random() * 0.4, b: 0.6 + Math.random() * 0.4 }, { placement: q, decor: v } = P.placeAtSpot(s, b, w, h, W2, H2, 2560, 1440);
+  if (q.x <= -0.5 || q.x >= 1.5 || q.y <= -0.5 || q.y >= 1.5 || q.w >= 6) continue; // valeurs plafonnées
+   const r = P.placementRect(q, w, h, W2, H2), c = P.decorCrop(2560, 1440, W2, H2, v), [[tx, ty]] = P.decorToOutput([[s.x, s.y]], 2560, 1440, c);
+  const fx = r.cx + ((b.l + b.r) / 2 - 0.5) * r.width, fy = r.cy + (b.b - 0.5) * r.height, ph = (b.b - b.t) * r.height, want = (s.h * 1440 / c.h) * H2; if (Math.hypot(fx - tx * W2, fy - ty * H2) > 1 || Math.abs(ph - want) > 1) off++; }
+t(`3000 placements : pieds au point choisi, bonne hauteur (${off} écart)`, off === 0);
+t("cadrage automatique et placement équivalents", (() => { const b = { l: 300, t: 100, r: 900, b: 720 }, L = C.placeSubject(1280, 720, 1080, 1920, b), r = P.placementRect(P.autoPlacement(1280, 720, 1080, 1920, b), 1280, 720, 1080, 1920); return Math.abs(r.cx - r.width / 2 - L.x) < 1 && Math.abs(r.width - L.width) < 1; })());
+const zone = C.polygonMask([[[0, 0.5], [1, 0.5], [1, 1], [0, 1]]], 100, 100, 2);
+t("zone : pleine dedans et jusqu'au bord, nulle dehors", zone[80 * 100 + 50] === 1 && zone[99 * 100] === 1 && zone[20 * 100 + 50] === 0 && zone[50 * 100 + 50] > 0.3 && zone[50 * 100 + 50] < 1);
+const al = Float32Array.of(0, 1, 0.5), fg = new Float32Array(9).fill(0.2), sr = new Float32Array(9).fill(0.9); C.applyZones(al, fg, sr, Float32Array.of(1, 0, 0), Float32Array.of(0, 1, 0), 3);
+t("garder : opaque, couleurs d'origine ; enlever : transparent ; reste inchangé", al[0] === 1 && Math.abs(fg[0] - 0.9) < 1e-6 && al[1] === 0 && al[2] === 0.5 && Math.abs(fg[2] - 0.2) < 1e-6);
+const both = Float32Array.of(0); C.applyZones(both, new Float32Array(3), new Float32Array(3), Float32Array.of(1), Float32Array.of(1), 1); t("zone à la fois enlevée et gardée : gardée", both[0] === 1);
+const im = Buffer.from([10, 10, 10, 10, 10, 10]); C.restoreFront(im, Buffer.from([200, 100, 50, 200, 100, 50]), Float32Array.of(1, 0)); t("premier plan du décor remis devant", [...im].join() === "200,100,50,10,10,10");
+t("lumière : accord léger et borné", [[[0, 0, 0], [255, 255, 255]], [[255, 40, 0], [20, 20, 90]], [[128, 128, 128], [128, 128, 128]]].every(([a, b]) => P.lightGain(a, b).every((v) => v >= 0.72 && v <= 1.19)) && P.lightGain([128, 128, 128], [128, 128, 128]).every((v) => Math.abs(v - 1) < 1e-9));
+const ed = new Float32Array(10000).fill(1); C.fadeEdges(ed, 100, 100, { left: true }, 0.1); t("bord de prise adouci d'un seul côté", ed[5000] < 0.05 && ed[5015] === 1 && ed[5099] === 1);
 
 console.log(`${ok} vérifications OK, ${ko} échec(s).`); process.exit(ko ? 1 : 0);

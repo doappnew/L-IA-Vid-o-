@@ -1,0 +1,2 @@
+MediaPipe Selfie Segmentation 0.1.1675465747 (Google, licence Apache 2.0), paquet npm @mediapipe/selfie_segmentation, fichiers non modifiés.
+Sert uniquement à l'aperçu du placement dans le navigateur. Le détourage final est fait par scripts/matting.

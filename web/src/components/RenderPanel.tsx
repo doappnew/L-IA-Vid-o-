@@ -83,7 +83,7 @@ export function RenderPanel({ projectId, configured, validated, preview = false,
           {render.status === "failed" && render.error && <p className="err">{render.error}</p>}
           {render.status === "done" && (url
             ? <a className="btn" href={url} download>⬇ Télécharger le MP4</a>
-            : <p className="err">Vidéo terminée mais lien de téléchargement indisponible : rechargez la page.</p>)}
+            : <p className="err">Cette vidéo a été supprimée, ou son lien est indisponible. Rechargez la page ou générez-la de nouveau.</p>)}
           {render.status === "done" && controlUrl && (
             <details style={{ marginTop: 10 }}>
               <summary>Vidéo de contrôle du détourage</summary>

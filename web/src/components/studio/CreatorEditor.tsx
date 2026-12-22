@@ -2,9 +2,10 @@
 import { useEffect, useState } from "react";
 import type { CreatorDocT } from "@/lib/studio-docs";
 import { CREATOR_MAX_SEC, CUT_QUALITY } from "@/lib/studio-docs";
-import { DECORS, decorThumb } from "@/lib/library";
+import { DECORS, decorImage, decorThumb } from "@/lib/library";
 import { FormatPicker, SaveBar, Thumb, fmtSec, useStudioDoc, type StudioAsset } from "./kit";
 import { PaletteFields } from "./ad-parts";
+import { PlacementEditor } from "./PlacementEditor";
 
 export function CreatorEditor({ projectId, initial, validated, assets, formats, ai }: {
   projectId: string; initial: CreatorDocT; validated: boolean; assets: StudioAsset[]; formats: readonly string[]; ai: boolean;
@@ -17,6 +18,11 @@ export function CreatorEditor({ projectId, initial, validated, assets, formats, 
   // La vidéo importée est choisie automatiquement.
   const firstVideo = videos.find((a) => a.meta?.durationSec)?.id;
   useEffect(() => { if (!doc.sourceAssetId && firstVideo) update({ sourceAssetId: firstVideo }); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [firstVideo, doc.sourceAssetId]);
+  const bg = doc.background;
+  const decorUrl = bg.source === "library" ? decorImage(bg.id) : images.find((a) => a.id === bg.assetId)?.url ?? null;
+  // Changer de décor, de vidéo ou de format annule un placement qui ne correspond plus.
+  const RESET = { placement: null, front: [], decorView: { x: 0.5, y: 0.5, zoom: 1 } } as const;
+  const chooseDecor = (background: CreatorDocT["background"]) => update({ background, ...RESET, front: [] });
   const [bgErr, setBgErr] = useState("");
   const [busy, setBusy] = useState("");
 
@@ -34,7 +40,7 @@ export function CreatorEditor({ projectId, initial, validated, assets, formats, 
         <h2>1. Votre vidéo</h2>
         <p className="card notice"><strong>Une personne doit être visible à l'image.</strong> Ce studio garde la personne et remplace tout le reste. Pour une vidéo sans personne (écran, produit, logo), choisissez « Publicité produit ».</p>
         <p className="mut">Une vidéo où vous parlez, {CREATOR_MAX_SEC} s maximum, avec le son. Le son et la voix d'origine sont conservés. Pour un bon résultat : filmez-vous de face, bien éclairé, téléphone posé.</p>
-        <select value={doc.sourceAssetId ?? ""} aria-label="Vidéo source" onChange={(e) => update({ sourceAssetId: e.target.value || null })}>
+        <select value={doc.sourceAssetId ?? ""} aria-label="Vidéo source" onChange={(e) => update({ sourceAssetId: e.target.value || null, placement: null, keep: [], erase: [] })}>
           <option value="">{videos.length ? "Choisir la vidéo…" : "Aucune vidéo importée"}</option>
           {videos.map((a) => <option key={a.id} value={a.id}>{a.filename} ({fmtSec(a.meta?.durationSec)})</option>)}
         </select>
@@ -47,12 +53,12 @@ export function CreatorEditor({ projectId, initial, validated, assets, formats, 
         <div className="decors">
           {DECORS.map((d) => {
             const on = doc.background.source === "library" && doc.background.id === d.id;
-            return <button key={d.id} type="button" className={`decor${on ? " on" : ""}`} aria-pressed={on} onClick={() => update({ background: { source: "library", id: d.id } })}>
+            return <button key={d.id} type="button" className={`decor${on ? " on" : ""}`} aria-pressed={on} onClick={() => chooseDecor({ source: "library", id: d.id })}>
               <img src={decorThumb(d.id)} alt="" loading="lazy" /><span>{d.title}</span></button>;
           })}
           {images.map((a) => {
             const on = doc.background.source === "upload" && doc.background.assetId === a.id;
-            return <button key={a.id} type="button" className={`decor${on ? " on" : ""}`} aria-pressed={on} onClick={() => update({ background: { source: "upload", assetId: a.id } })}>
+            return <button key={a.id} type="button" className={`decor${on ? " on" : ""}`} aria-pressed={on} onClick={() => chooseDecor({ source: "upload", assetId: a.id })}>
               <Thumb a={a} size={96} /><span>{a.filename}</span></button>;
           })}
         </div>
@@ -71,9 +77,15 @@ export function CreatorEditor({ projectId, initial, validated, assets, formats, 
       </div>
 
       <div className="card">
-        <h2>3. Titre, sous-titres et format</h2>
+        <h2>3. Placer la personne</h2>
         <label>Format</label>
-        <FormatPicker value={doc.format} formats={formats} onChange={(format) => update({ format })} />
+        <FormatPicker value={doc.format} formats={formats} onChange={(format) => update({ format, ...RESET, front: [] })} />
+        {src?.url ? <PlacementEditor key={src.id} projectId={projectId} doc={doc} update={update} videoUrl={src.url} decorUrl={decorUrl} decorId={bg.source === "library" ? bg.id : null} ai={ai} />
+          : <p className="mut">Importez d'abord votre vidéo : vous pourrez ensuite placer la personne ici.</p>}
+      </div>
+
+      <div className="card">
+        <h2>4. Titre et sous-titres</h2>
         <label>Titre au début (facultatif)<input value={doc.title} maxLength={60} onChange={(e) => update({ title: e.target.value })} /></label>
         <label>Couleurs</label>
         <PaletteFields value={doc.palette} onChange={(palette) => update({ palette })} />

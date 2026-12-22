@@ -1,7 +1,7 @@
 import type { NavIcon } from "@/lib/nav";
 import type { StudioId } from "@/lib/studios";
 
-type Name = NavIcon | StudioId | "plus" | "download" | "logout" | "shield" | "arrow";
+type Name = NavIcon | StudioId | "plus" | "download" | "logout" | "shield" | "arrow" | "trash";
 const P: Record<Name, string> = {
   home: "M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
   grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
@@ -17,6 +17,7 @@ const P: Record<Name, string> = {
   download: "M12 4v11M7 10.5l5 5 5-5M5 20h14",
   logout: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
   shield: "M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z",
+  trash: "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6",
   arrow: "M5 12h14M13 6l6 6-6 6",
 };
 const FILLED = new Set<Name>(["home", "user"]);

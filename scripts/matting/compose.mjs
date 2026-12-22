@@ -1,8 +1,10 @@
 // Calculs purs du remplacement d'arrière-plan (aucun fichier, aucun modèle) : testés dans scripts/test-compose.mjs.
 // Convention : images entrelacées RVB ; « prémultiplié » = RVB déjà multiplié par alpha (forme exacte pour redimensionner).
 
+import { smoothstep } from "../../web/src/lib/placement.mjs";
+export { placeSubject, smoothstep } from "../../web/src/lib/placement.mjs";
+
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
-export const smoothstep = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 /** C = alpha × F + (1 − alpha) × B sur un pixel, valeurs 0..1. */
 export function compositePixel(F, alpha, B) {
@@ -43,7 +45,7 @@ export function premultiply(fgr, alpha, N, out = Buffer.allocUnsafe(N * 4)) {
 export function compositeOver(subject, w, h, background, W, H, ox, oy, out = Buffer.allocUnsafe(W * H * 3)) {
   if (subject.length !== w * h * 4) throw new Error(`Sujet de ${subject.length} octets, ${w * h * 4} attendus (${w}×${h}).`);
   if (background.length !== W * H * 3) throw new Error(`Décor de ${background.length} octets, ${W * H * 3} attendus (${W}×${H}).`);
-  background.copy(out);
+  if (out !== background) background.copy(out);
   const x0 = Math.max(0, -ox), x1 = Math.min(w, W - ox);
   for (let y = Math.max(0, -oy); y < Math.min(h, H - oy); y++) {
     let s = (y * w + x0) * 4, d = ((y + oy) * W + x0 + ox) * 3;
@@ -204,30 +206,6 @@ export function subjectBox(alpha, W, H) {
 }
 export const unionBox = (a, b) => (!a ? b : !b ? a : { l: Math.min(a.l, b.l), t: Math.min(a.t, b.t), r: Math.max(a.r, b.r), b: Math.max(a.b, b.b) });
 
-/**
- * Place la source w×h dans la sortie W×H sans jamais couper le corps visible : `box` réunit toutes les positions du sujet.
- * Même format → cadrage d'origine conservé. Autre format → on remplit au mieux, tant que tout le sujet reste visible.
- */
-export function placeSubject(w, h, W, H, box) {
-  const cover = Math.max(W / w, H / h), contain = Math.min(W / w, H / h);
-  const b = box ?? { l: 0, t: 0, r: w, b: h }, tol = 0.015;
-  const at = { left: b.l <= w * tol, right: b.r >= w * (1 - tol), top: b.t <= h * tol, bottom: b.b >= h * (1 - tol) };
-  if (cover / contain < 1.01) return { scale: cover, width: W, height: H, x: 0, y: 0, feather: {} };
-  const mx = (at.left || at.right ? 0 : 0.03) * W, my = (at.top || at.bottom ? 0 : 0.02) * H; // petite marge si le sujet est entier
-  const s = Math.max(contain, Math.min(cover, (W - 2 * mx) / (b.r - b.l), (H - my) / (b.b - b.t)));
-  const width = Math.max(2, Math.round((w * s) / 2) * 2), height = Math.max(2, Math.round((h * s) / 2) * 2);
-  const keep = (v, full, lo, hi) => Math.round(Math.min(Math.max(v, -lo), Math.max(-lo, full - hi))); // le sujet entier reste visible
-  const place = (size, full, lo, hi, touchLo, touchHi, rel) => { // position du bord gauche de la source dans la sortie
-    const want = touchHi && !touchLo ? full - size : touchLo && !touchHi ? 0 : touchLo && touchHi ? (full - size) / 2 : rel * full - (lo + hi) / 2;
-    return keep(want, full, lo, hi);
-  };
-  const kx = width / w, ky = height / h;
-  const x = place(width, W, b.l * kx, b.r * kx, at.left, at.right, (b.l + b.r) / 2 / w);
-  // Corps coupé par le bas de l'image : posé sur le bas de la sortie. Pieds visibles : même hauteur relative qu'à la prise.
-  const y = keep(at.bottom ? H - height : (b.b / h) * H - b.b * ky, H, b.t * ky, b.b * ky);
-  return { scale: s, width, height, x, y, feather: { left: at.left && x > 0, right: at.right && x + width < W, top: at.top && y > 0 } };
-}
-
 /** Adoucit un bras ou une tête coupés par le bord de la prise quand ce bord tombe au milieu de la sortie. */
 export function featherSides(subject, w, h, { left, right, top }) {
   const n = Math.round(w * 0.03), m = Math.round(h * 0.06), fade = (o, f) => { for (let c = 0; c < 4; c++) subject[o + c] = subject[o + c] * f + 0.5; };
@@ -240,3 +218,56 @@ export function shrinkGray(rgb, W, H, S) {
   const v = new Float32Array(W * H); for (let i = 0, j = 0; i < v.length; i++, j += 3) v[i] = (rgb[j] + rgb[j + 1] + rgb[j + 2]) / 3;
   return shrink(v, W, H, S);
 }
+
+/** Masque W×H (0..1) d'une liste de polygones en fractions d'image, avec un bord progressif de `soft` pixels. */
+export function polygonMask(polys, W, H, soft = 3) {
+  const m = new Float32Array(W * H);
+  for (const poly of polys) {
+    const P = poly.map(([x, y]) => [x * W, y * H]);
+    let y0 = Math.max(0, Math.floor(Math.min(...P.map((p) => p[1])))), y1 = Math.min(H - 1, Math.ceil(Math.max(...P.map((p) => p[1]))));
+    for (let y = y0; y <= y1; y++) { // remplissage ligne par ligne (règle pair-impair)
+      const xs = []; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [ax, ay] = P[j], [bx, by] = P[i], yc = y + 0.5; if (ay > yc !== by > yc) xs.push(ax + ((yc - ay) / (by - ay)) * (bx - ax)); }
+      xs.sort((a, b) => a - b); for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.round(xs[k])); x < Math.min(W, Math.round(xs[k + 1])); x++) m[y * W + x] = 1;
+    }
+  }
+  if (soft < 1) return m;
+  // Bord adouci sans toucher aux bords de l'image : une table coupée par le cadre reste pleine jusqu'au cadre.
+  return blur(m, W, H, Math.round(soft));
+}
+
+/** Applique les contraintes de l'utilisateur : ce qui est « enlevé » disparaît, ce qui est « gardé » reste avec ses couleurs d'origine. */
+export function applyZones(alpha, fgr, src, keep, erase, N) {
+  if (erase) for (let i = 0; i < N; i++) if (erase[i]) alpha[i] *= 1 - erase[i];
+  if (keep) for (let i = 0; i < N; i++) { const k = keep[i]; if (k <= alpha[i]) continue; const m = (k - alpha[i]) / k; for (let c = 0; c < 3; c++) fgr[i + c * N] += (src[i + c * N] - fgr[i + c * N]) * m; alpha[i] = k; }
+}
+
+/** Fond progressif des bords de la prise qui tombent dans la sortie. */
+export function fadeEdges(alpha, W, H, e, part) {
+  const nx = Math.max(1, Math.round(W * part)), ny = Math.max(1, Math.round(H * part));
+  for (let y = 0; y < H; y++) { const fy = Math.min(e.top ? smoothstep(0, 1, (y + 0.5) / ny) : 1, e.bottom ? smoothstep(0, 1, (H - y - 0.5) / ny) : 1);
+    for (let x = 0; x < W; x++) { const f = fy * (e.left && x < nx ? smoothstep(0, 1, (x + 0.5) / nx) : 1) * (e.right && x >= W - nx ? smoothstep(0, 1, (W - x - 0.5) / nx) : 1); if (f < 1) alpha[y * W + x] *= f; } }
+}
+
+/** Ombre de la personne sur le décor : ombre douce derrière elle et ombre de contact sous les pieds. Écrit dans `out` (RVB, copie du décor). */
+export function castShadow(out, W, H, subject, w, h, ox, oy, S, feet, memory) {
+  const cell = 8, gw = Math.ceil(W / cell), gh = Math.ceil(H / cell), g = new Float32Array(gw * gh);
+  for (let y = 4; y < H; y += cell) { const v = y - oy; if (v < 0 || v >= h) continue; for (let x = 4; x < W; x += cell) { const u = x - ox; if (u >= 0 && u < w) g[((y / cell) | 0) * gw + ((x / cell) | 0)] = subject[(v * w + u) * 4 + 3] / 255; } }
+  const r = Math.max(1, Math.round((H * S.blur) / cell)), s = blur(blur(g, gw, gh, r), gw, gh, r);
+  let contact = null;
+  if (feet) { // ligne la plus basse du corps et sa largeur, lissées dans le temps
+    let low = -1; for (let y = gh - 1; y >= 0 && low < 0; y--) { let n = 0; for (let x = 0; x < gw; x++) if (g[y * gw + x] > 0.5) n++; if (n >= 2) low = y; }
+    if (low >= 0) { let l = gw, q = 0; for (let y = Math.max(0, low - Math.round(gh * 0.04)); y <= low; y++) for (let x = 0; x < gw; x++) if (g[y * gw + x] > 0.5) { l = Math.min(l, x); q = Math.max(q, x); }
+      const now = { x: ((l + q + 1) / 2) * cell, y: (low + 0.7) * cell, r: Math.max(12, ((q - l + 1) / 2) * cell * 1.25) }, p = memory.contact;
+      contact = memory.contact = p ? { x: p.x + (now.x - p.x) * 0.35, y: p.y + (now.y - p.y) * 0.35, r: p.r + (now.r - p.r) * 0.35 } : now; }
+  }
+  const dx = W * S.dx, dy = H * S.dy;
+  for (let y = 0, i = 0; y < H; y++) { const ey = contact ? (y - contact.y) / (contact.r * 0.2) : 9;
+    for (let x = 0; x < W; x++, i += 3) {
+      let k = 1 - S.ambient * sample(s, gw, gh, (x - dx) / cell - 0.5, (y - dy) / cell - 0.5);
+      if (ey > -3 && ey < 3) { const ex = (x - contact.x) / contact.r, d = ex * ex + ey * ey; if (d < 6) k *= 1 - S.contact * Math.exp(-d * 1.3); }
+      if (k < 0.998) { out[i] *= k; out[i + 1] *= k; out[i + 2] *= k; }
+    } }
+}
+
+/** Remet le premier plan du décor devant la personne. */
+export function restoreFront(out, decor, front) { for (let i = 0, j = 0; i < front.length; i++, j += 3) { const f = front[i]; if (f) for (let c = 0; c < 3; c++) out[j + c] += (decor[j + c] - out[j + c]) * f; } }

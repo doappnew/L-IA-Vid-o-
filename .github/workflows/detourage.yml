@@ -2,7 +2,7 @@ name: Contrôle du détourage
 
 on:
   push:
-    paths: ["scripts/matting/**", "scripts/test-matting.mjs", "scripts/test-compose.mjs", "scripts/fixtures/**", "package-lock.json"]
+    paths: ["scripts/matting/**", "web/src/lib/placement.mjs", "scripts/test-matting.mjs", "scripts/test-compose.mjs", "scripts/fixtures/**", "package-lock.json"]
   workflow_dispatch:
 
 permissions:

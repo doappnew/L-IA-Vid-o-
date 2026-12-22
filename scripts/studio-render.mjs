@@ -18,7 +18,7 @@ const require = createRequire(import.meta.url);
 const FFMPEG = require("ffmpeg-static");
 const COMPOSITION = { app_ad: "AppAd", birthday: "Birthday", music_clip: "MusicClip", product_ad: "ProductAd", creator: "Creator" };
 const SIZE = { "16:9": [1920, 1080], "9:16": [1080, 1920], "1:1": [1080, 1080] };
-const MAX_SEC = 180;
+const MAX_SEC = 180, PREVIEW_SEC = 5; // aperçu du studio créateur : les 5 premières secondes
 
 function run(args) {
   return new Promise((resolve, reject) => {
@@ -114,24 +114,24 @@ export async function buildProps(studio, plan, ctx) {
     const real = await probeDuration(path.join(ctx.pub, p.source));
     if (!real) throw new Error("Durée de la vidéo source illisible.");
     if (real > 61) throw new Error(`Vidéo source trop longue (${real.toFixed(1)} s, maximum 60 s).`);
-    const { source, mask, background, quality, keepObjects, debugViews, ...rest } = p;
-    const at = (f) => path.join(ctx.pub, f), durationSec = Math.round(real * 1000) / 1000;
+    const { source, mask, background, quality, keepObjects, debugViews, placement, decorView, keep, erase, front, light, shadow, ...rest } = p;
+    const at = (f) => path.join(ctx.pub, f), shown = ctx.preview ? Math.min(real, PREVIEW_SEC) : real, durationSec = Math.round(shown * 1000) / 1000;
     let last = 0;
     const follow = (k) => { const n = Math.floor(k * 60); if (n >= last + 3) { last = n; console.log(`Détourage ${Math.round(k * 100)} %`); ctx.progress?.(n); } };
     // Ancien moteur : seulement s'il est demandé (secours) ou si un masque de prestataire existe déjà.
     if (mask || process.env.MATTING_ENGINE === "ancien") {
       console.log("Détourage : ancien moteur.");
       if (!mask) await createMask({ source: at(source), out: at("masque.mp4"), durationSec: real, cacheDir: path.join(ctx.root, "out", "modeles"), onProgress: follow });
-      await compositeCreator({ pub: ctx.pub, source, mask: mask ?? "masque.mp4", background, format: p.format, durationSec: real, out: "incrustation.mp4" });
+      await compositeCreator({ pub: ctx.pub, source, mask: mask ?? "masque.mp4", background, format: p.format, durationSec: shown, out: "incrustation.mp4" });
       return { ...rest, durationSec, video: { src: "incrustation.mp4" } };
     }
     console.log("Remplacement de l'arrière-plan (gratuit, sur ce serveur)…");
     const [width, height] = SIZE[p.format];
     const r = await replaceBackground({ source: at(source), background: at(background), out: at("incrustation.mp4"), width, height, workDir: ctx.pub, modelsDir: path.join(ctx.root, "out", "modeles"),
-      quality: quality ?? "auto", keepObjects: keepObjects === true, debugFile: debugViews ? path.join(ctx.root, "out", "vues-de-controle.mp4") : null, signal: ctx.signal, onProgress: follow });
+      quality: quality ?? "auto", keepObjects: keepObjects === true, placement: placement ?? null, decorView: decorView ?? undefined, keep: keep ?? [], erase: erase ?? [], front: front ?? [], light: light === true, shadow: shadow === true, maxSec: shown, debugFile: debugViews ? path.join(ctx.root, "out", "vues-de-controle.mp4") : null, signal: ctx.signal, onProgress: follow });
     for (const n of r.notes) console.log(`Note : ${n}`);
     console.log(`Détourage terminé : ${JSON.stringify(r.stats)}`);
-    if (debugViews) ctx.debugFile = path.join(ctx.root, "out", "vues-de-controle.mp4");
+    if (debugViews && !ctx.preview) ctx.debugFile = path.join(ctx.root, "out", "vues-de-controle.mp4");
     return { ...rest, fps: r.fps, durationSec, video: { src: "incrustation.mp4" } };
   }
   return p;
@@ -148,7 +148,7 @@ export async function renderStudio({ project, doc, render, update, download, upl
   const stop = new AbortController();
   const report = (n) => update({ progress: n }).then((rows) => { if (Array.isArray(rows) && (!rows.length || rows[0].status === "failed")) stop.abort(); }).catch(() => {});
   let base = 0; // part déjà faite avant le montage (détourage)
-  const ctx = { pub, root, download, done: new Map(), signal: stop.signal, progress: (n) => { base = n; report(n); } };
+  const ctx = { pub, root, download, done: new Map(), signal: stop.signal, preview, progress: (n) => { base = n; report(n); } };
   const props = await buildProps(studio, doc.plan, ctx);
 
   const bundled = await bundle({ entryPoint: path.join(root, "src/video/index.ts"), publicDir: pub });

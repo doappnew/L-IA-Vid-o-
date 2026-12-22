@@ -43,3 +43,4 @@ export const DECOR_IDS = [
   "plateau-tele", "studio-ambre", "podcast-fauteuils", "studio-rouge-bleu", "studio-rose", "salon-neon-rouge", "bureau-violet", "bureau-neon", "plateau-info", "studio-enceintes", "studio-photo", "podium-noir", "salon-clair", "salon-sombre", "chambre-bleue", "bureau-bois-bleu", "bois-lampes", "ecran-gris", "mur-fleuri",
   "bureau-bleu", "coucher-soleil", "studio-sombre", "pastel", "nature", "neon"] as const;
 export const decorThumb = (id: string) => `/decors/${id}-mini.webp`;
+export const decorImage = (id: string) => `/decors/${id}.jpg`;

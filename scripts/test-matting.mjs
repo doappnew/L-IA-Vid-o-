@@ -8,7 +8,7 @@ import path from "node:path";
 import { NO_PERSON, probe, replaceBackground } from "./matting/job.mjs";
 const FF = createRequire(import.meta.url)("ffmpeg-static"), root = path.resolve(import.meta.dirname, "..");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "detourage-")), f = (n) => path.join(dir, n), ff = (...a) => execFileSync(FF, ["-y", "-v", "error", ...a], { maxBuffer: 1e9 });
-let ok = 0, ko = 0; const t = (n, v) => { if (v) { ok++; console.log("OK :", n); } else { ko++; console.error("ÉCHEC :", n); } };
+let ok = 0, ko = 0, msg0 = ""; const t = (n, v) => { if (v) { ok++; console.log("OK :", n); } else { ko++; console.error("ÉCHEC :", n); } };
 const person = path.join(root, "scripts/fixtures/personne.mp4"), background = f("rouge.png"); ff("-f", "lavfi", "-i", "color=0xC80000:s=640x360", "-frames:v", "1", background);
 const pixels = (file, n) => { const b = ff("-i", file, "-vf", `select=eq(n\\,${n})`, "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"); return b; };
 const count = (file) => ff("-i", file, "-an", "-vf", "scale=2:2", "-pix_fmt", "gray", "-f", "rawvideo", "-").length / 4;
@@ -31,6 +31,16 @@ try {
       t("tout le sujet est dans l'image", B.l * k + L.x >= -2 && B.r * k + L.x <= 542 && B.t * k + L.y >= -2);
     }
   }
+  // Placement choisi, zones, premier plan, aperçu court
+  const at2 = (file, n, x, y) => { const px = pixels(file, n); return [...px.subarray((y * 540 + x) * 3, (y * 540 + x) * 3 + 3)]; };
+  const red = (c) => c[0] > 170 && c[1] < 25 && c[2] < 25;
+  let q = await go(f("v24.mp4"), { placement: { x: 0.25, y: 0.25, w: 0.4, rot: 0, flip: false }, maxSec: 0.5 });
+  t(`placement : personne en haut à gauche, reste vide, durée limitée (${q.frames} images)`, q.frames === 12 && !red(at2(f("sortie.mp4"), 5, 135, 290)) && red(at2(f("sortie.mp4"), 5, 400, 290)) && red(at2(f("sortie.mp4"), 5, 135, 700)));
+  await go(f("v24.mp4"), { placement: { x: 0.25, y: 0.25, w: 0.4, rot: 90, flip: true }, maxSec: 0.2, light: true, shadow: true }); t("rotation, miroir, lumière et ombre : vidéo valide", count(f("sortie.mp4")) === 5);
+  await go(f("v24.mp4"), { placement: { x: 0.5, y: 0.5, w: 1, rot: 0, flip: false }, maxSec: 0.2, front: [[[0, 0], [1, 0], [1, 1], [0, 1]]] }); t("premier plan du décor devant la personne", red(at2(f("sortie.mp4"), 2, 270, 560)));
+  await go(f("v24.mp4"), { placement: { x: 0.5, y: 0.5, w: 1, rot: 0, flip: false }, maxSec: 0.2, keep: [[[0, 0], [0.3, 0], [0.3, 0.3], [0, 0.3]]], erase: [[[0.2, 0.3], [0.9, 0.3], [0.9, 1], [0.2, 1]]] });
+  t("zone gardée visible, zone enlevée remplacée par le décor", !red(at2(f("sortie.mp4"), 2, 90, 270)) && red(at2(f("sortie.mp4"), 2, 300, 650)));
+  msg0 = ""; await go(f("v24.mp4"), { placement: { x: -0.5, y: 0.5, w: 0.1, rot: 0, flip: false }, maxSec: 0.2 }).catch((e) => (msg0 = e.message)); t("personne hors de l'image : refus clair", /hors de l'image/.test(msg0));
   // Rotation du téléphone
   ff("-i", person, "-vf", "scale=360:480,setsar=1,transpose=1", "-t", "0.4", "-c:v", "libx264", f("couche.mp4")); ff("-display_rotation", "90", "-i", f("couche.mp4"), "-c", "copy", f("tourne.mp4"));
   const rot = await go(f("tourne.mp4")); t(`rotation appliquée (${rot.stats.source})`, rot.stats.source.startsWith("360×480")); t("vidéo sans son : signalée", rot.notes.some((x) => /pas de son/.test(x)));

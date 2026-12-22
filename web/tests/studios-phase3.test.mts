@@ -3,6 +3,8 @@ import { readFileSync, existsSync } from "node:fs";
 import { unsupportedClaims } from "../src/lib/claims";
 import { buildAdScript, fitDurations, type AdContext } from "../src/lib/ad-script";
 import { buildProductScript, type ProductContext } from "../src/lib/product-analysis";
+import { spotsFor } from "../src/lib/spots";
+import { PlaceAnswer } from "../src/lib/place-ai";
 import { DECORS, DECOR_IDS } from "../src/lib/library";
 import { checkDoc, DOCS, emptyDoc, projectDuration, type AssetInfo } from "../src/lib/studio-docs";
 import { parseProbe, limitError } from "../src/lib/media-probe";
@@ -212,8 +214,22 @@ ok("accès : non-admin n'ouvre aucun nouveau studio", STUDIOS.filter((s) => s.ad
   ok("cadrage : vidéo horizontale en 9:16 signalée, pas en 16:9", checkDoc(base, vid(1920, 1080), {}).warnings.some((w) => w.includes("horizontale")) && !checkDoc({ ...base, format: "16:9" }, vid(1920, 1080), {}).warnings.length);
 }
 
+/* ---------- Placement de la personne ---------- */
+{
+  const vid = [{ id: U(6), kind: "video", storage_path: "u/p/v.mp4", filename: "v.mp4", meta: { durationSec: 10, width: 1080, height: 1920, hasAudio: true } }] as any;
+  const d0 = DOCS.creator.parse({ studio: "creator", format: "9:16", sourceAssetId: U(6) }), tri = [[0, 0], [1, 0], [1, 1]] as [number, number][];
+  const p0: any = checkDoc(d0, vid, {}).plan, p1: any = checkDoc({ ...d0, placement: { x: 0.4, y: 0.6, w: 0.9, rot: 5, flip: true }, keep: [tri], front: [tri] }, vid, {}).plan;
+  ok("placement : automatique par défaut, sans zone", p0.placement === null && p0.keep.length === 0 && p0.light && p0.shadow);
+  ok("placement : position et zones transmises au moteur", p1.placement.x === 0.4 && p1.placement.flip && p1.keep.length === 1 && p1.front.length === 1);
+  const bad = (x: object) => !DOCS.creator.safeParse({ ...d0, ...x }).success;
+  ok("placement : valeurs hors limites refusées", bad({ placement: { x: 9, y: 0, w: 1, rot: 0, flip: false } }) && bad({ keep: [[[0, 0], [1, 1]]] }) && bad({ keep: Array(9).fill(tri) }) && bad({ front: [[[0, 0], [5, 0], [1, 1]]] }) && bad({ decorView: { x: 0, y: 0, zoom: 9 } }));
+  ok("places : toutes dans l'image, décors existants", DECOR_IDS.every((id) => spotsFor(id).length >= 2 && spotsFor(id).every((s) => s.x > 0 && s.x < 1 && s.y > 0.3 && s.y <= 1 && s.h > 0.1 && s.h <= 1)));
+  const a = { personPose: "standing", places: [{ label: "Canapé", pose: "sitting", x: 0.5, y: 0.8, h: 0.4 }] };
+  ok("IA : réponse contrôlée, coordonnées absurdes refusées", PlaceAnswer.safeParse(a).success && !PlaceAnswer.safeParse({ ...a, places: [{ ...a.places[0], x: 40 }] }).success && !PlaceAnswer.safeParse({ personPose: "volante", places: [] }).success);
+}
+
 /* ---------- Aucune clé dans le code client ---------- */
-const client = ["kit.tsx", "AppAdEditor.tsx", "BirthdayEditor.tsx", "MusicClipEditor.tsx", "ProductAdEditor.tsx", "CreatorEditor.tsx", "StudioMedia.tsx", "ad-parts.tsx"]
+const client = ["kit.tsx", "AppAdEditor.tsx", "BirthdayEditor.tsx", "MusicClipEditor.tsx", "ProductAdEditor.tsx", "CreatorEditor.tsx", "PlacementEditor.tsx", "StudioMedia.tsx", "ad-parts.tsx"]
   .map((f) => readFileSync(new URL(`../src/components/studio/${f}`, import.meta.url), "utf8")).join("\n");
 ok("éditeurs : aucune lecture de variable d'environnement ni d'appel direct aux fournisseurs", !/process\.env|api\.replicate|bria-api|generativelanguage/.test(client));
 ok("éditeurs : marqués « use client » et n'importent aucune bibliothèque serveur", !/@\/lib\/(gemini|bg-removal|media-probe|studio-access|tts|transcribe)/.test(client));

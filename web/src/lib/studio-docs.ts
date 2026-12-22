@@ -117,6 +117,8 @@ export const ProductAdDoc = z.object({
 export type ProductAdDocT = z.infer<typeof ProductAdDoc>;
 
 /* ---------- Vidéo créateur ---------- */
+export const MAX_ZONES = 8, MAX_POINTS = 80;
+const Zones = z.array(z.array(z.tuple([z.number().min(-0.01).max(1.01), z.number().min(-0.01).max(1.01)])).min(3).max(MAX_POINTS)).max(MAX_ZONES).default([]);
 export const CreatorDoc = z.object({
   studio: z.literal("creator"), ...base,
   sourceAssetId: Id.nullable().default(null),
@@ -131,6 +133,12 @@ export const CreatorDoc = z.object({
   quality: z.enum(["auto", "quality", "balanced", "performance"]).default("auto"),
   keepObjects: z.boolean().default(false), // second repérage, distinct du détourage de la personne
   debugViews: z.boolean().default(false), // vidéo de contrôle à quatre vues
+  // Placement choisi à l'écran (null = automatique) et partie visible du décor : voir lib/placement.mjs.
+  placement: z.object({ x: z.number().min(-0.5).max(1.5), y: z.number().min(-0.5).max(1.5), w: z.number().min(0.05).max(6), rot: z.number().min(-180).max(180), flip: z.boolean() }).nullable().default(null),
+  decorView: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), zoom: z.number().min(1).max(3) }).default({ x: 0.5, y: 0.5, zoom: 1 }),
+  keep: Zones, erase: Zones, // zones entourées sur la vidéo d'origine
+  front: Zones, // éléments du décor qui passent devant la personne
+  light: z.boolean().default(true), shadow: z.boolean().default(true),
 });
 /** Réglages du détourage proposés à l'écran. */
 export const CUT_QUALITY = {
@@ -286,6 +294,7 @@ export function checkDoc(doc: z.infer<(typeof DOCS)[StudioDocId]>, assets: Asset
       plan = { format: doc.format, fps: 30, ...(doc.title ? { title: doc.title } : {}), palette: doc.palette,
         subtitles: doc.subtitlesOn ? doc.subtitles.filter((c) => c.start < totalSec) : [],
         source: `media:${a.storage_path}`, background: bg, quality: doc.quality, keepObjects: doc.keepObjects, debugViews: doc.debugViews,
+        placement: doc.placement, decorView: doc.decorView, keep: doc.keep, erase: doc.erase, front: doc.front, light: doc.light, shadow: doc.shadow,
         ...(extra.maskPath ? { mask: `media:${extra.maskPath}` } : {}) }; // sans masque : détourage gratuit par le moteur de rendu
     }
   }

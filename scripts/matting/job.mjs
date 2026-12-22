@@ -8,7 +8,8 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { MODELS, ObjectFinder, RvmEngine, fetchModel } from "./rvm.mjs";
-import { chooseRatio, compositeOver, featherSides, heldObjects, mergeObjects, placeSubject, premultiply, resolveGhosts, shrink, shrinkGray, stabilize, subjectBox, unionBox } from "./compose.mjs";
+import { EDGE, SHADOW, decorCrop, decorToOutput, innerEdges, lightGain, placementRect } from "../../web/src/lib/placement.mjs";
+import { applyZones, castShadow, chooseRatio, compositeOver, fadeEdges, polygonMask, restoreFront, featherSides, heldObjects, mergeObjects, placeSubject, premultiply, resolveGhosts, shrink, shrinkGray, stabilize, subjectBox, unionBox } from "./compose.mjs";
 
 const FFMPEG = createRequire(import.meta.url)("ffmpeg-static");
 const MAX_SIDE = 1920, MAX_FPS = 30, WARMUP = 4;
@@ -97,14 +98,19 @@ class DebugWriter {
  * @param o.width, o.height              taille de la vidéo finale
  * @param o.quality                      auto | quality | balanced | performance
  * @param o.keepObjects                  active le module « objets tenus »
+ * @param o.placement                    position choisie par l'utilisateur (sinon cadrage automatique)
+ * @param o.decorView                    partie du décor à montrer { x, y, zoom }
+ * @param o.keep, o.erase, o.front       zones à garder / à enlever dans la vidéo, éléments du décor à mettre devant (polygones)
+ * @param o.light, o.shadow              accord de lumière et ombre
+ * @param o.maxSec                       limite de durée (aperçu)
  * @param o.debugFile                    vidéo de contrôle à quatre vues (facultatif)
  * @param o.budgetSec                    temps de calcul visé ; au-delà, le mode auto allège le travail
  * @returns { fps, frames, durationSec, layout, stats, notes }
  */
-export async function replaceBackground({ source, background, out, width, height, workDir, modelsDir, quality = "auto", keepObjects = false, stabilise = true, debugFile = null, budgetSec = 2700, maxSide = MAX_SIDE, signal, onProgress = () => {} }) {
+export async function replaceBackground({ source, background, out, width, height, workDir, modelsDir, quality = "auto", keepObjects = false, stabilise = true, debugFile = null, budgetSec = 2700, maxSide = MAX_SIDE, placement = null, decorView, keep = [], erase = [], front = [], light = false, shadow = false, maxSec = Infinity, signal, onProgress = () => {} }) {
   const info = await probe(source), notes = [], pipes = new Pipes(signal);
   if (!info.durationSec) throw new Error("Durée de la vidéo source illisible.");
-  const fps = workFps(info.fps), total = Math.max(1, Math.round(info.durationSec * fps));
+  const fps = workFps(info.fps), clip = Math.min(info.durationSec, maxSec), total = Math.max(1, Math.round(clip * fps));
   if (info.fps > 31) notes.push(`Vidéo source à ${info.fps} images/s : la vidéo finale est à ${fps} images/s.`);
   if (!info.audio) notes.push("La vidéo source n'a pas de son.");
   const [w0, h0] = await displaySize(source), k = Math.min(1, maxSide / Math.max(w0, h0));
@@ -119,8 +125,10 @@ export async function replaceBackground({ source, background, out, width, height
     // Couleurs : HDR ramené en SDR ; une vidéo HD sans étiquette est en bt709 (sinon les teintes de peau changent).
     const matrix = info.matrix ?? (Math.min(w0, h0) >= 720 ? "bt709" : "bt601");
     const tone = info.hdr ? "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p," : "";
-    const dec = pipes.start(["-i", source, "-an", "-t", String(info.durationSec), "-vf", `${tone}fps=${fps}:start_time=0,scale=${W}:${H}:in_color_matrix=${info.hdr ? "bt709" : matrix}:flags=bicubic+accurate_rnd`, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]);
+    const dec = pipes.start(["-i", source, "-an", "-t", String(clip), "-vf", `${tone}fps=${fps}:start_time=0,scale=${W}:${H}:in_color_matrix=${info.hdr ? "bt709" : matrix}:flags=bicubic+accurate_rnd`, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]);
     const enc = pipes.start(["-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${W}x${H}`, "-r", String(fps), "-i", "-", "-c:v", "ffv1", "-level", "3", "-slices", "16", "-pix_fmt", "bgra", subject], true);
+    const soft = Math.max(1, Math.max(W, H) * 0.002), keepMask = keep.length ? polygonMask(keep, W, H, soft) : null, eraseMask = erase.length ? polygonMask(erase, W, H, soft) : null;
+    const edges = placement ? innerEdges(placement, W, H, width, height) : null, mean = [0, 0, 0, 0];
     let ratio = 0, side, every = 1, map = null, track = {}, lastLook = null, prevA = null, prevRgb = null, box = null, frames = 0, seen = 0, ghosts = 0, added = 0, change = 0, tRvm = 0, tObj = 0; const t0 = Date.now(); let peak = 0;
     for await (const view of rawFrames(dec, N * 3)) {
       if (signal?.aborted) throw aborted();
@@ -160,22 +168,42 @@ export async function replaceBackground({ source, background, out, width, height
       if (stabilise && prevA) stabilize(pha, prevA, rgb, prevRgb, W, H);
       let sum = 0; for (let i = 0; i < N; i++) sum += pha[i];
       if (prevA) { let c = 0; for (let i = 0; i < N; i++) c += Math.abs(pha[i] - prevA[i]); change += c / N; }
-      if (sum / N > 0.03) { seen++; box = unionBox(box, subjectBox(pha, W, H)); } // au moins 3 % de l'image : une personne, pas seulement des mains
-      await pipes.write(enc, premultiply(fgr, pha, N));
+      if (sum / N > 0.03) seen++; // au moins 3 % de l'image : une personne, pas seulement des mains
+      if (keepMask || eraseMask) applyZones(pha, fgr, src, keepMask, eraseMask, N);
+      if (sum / N > 0.03 || keepMask) { box = unionBox(box, subjectBox(pha, W, H)); }
+      if (light && frames % 5 === 0) for (let i = 0; i < N; i += 37) { const a = pha[i]; if (a > 0.5) { mean[0] += a * fgr[i]; mean[1] += a * fgr[i + N]; mean[2] += a * fgr[i + 2 * N]; mean[3] += a; } }
+      const kept = edges ? Float32Array.from(pha) : pha; if (edges) fadeEdges(kept, W, H, edges, EDGE);
+      await pipes.write(enc, premultiply(fgr, kept, N));
       if (debugFile) { debugFrame ??= new DebugWriter(pipes, debugFile, W, H, fps); await debugFrame.push(rgb, raw, fgr, frames); }
       prevA = pha; prevRgb = rgb; frames++; peak = Math.max(peak, process.memoryUsage().rss);
       onProgress(Math.min(0.9, (0.9 * frames) / total));
     }
     await dec.done; await pipes.end(enc);
     if (!frames) throw new Error("Vidéo source illisible.");
-    if (seen < frames * 0.6) throw new Error(NO_PERSON);
+    if (seen < frames * 0.6 && !keepMask) throw new Error(NO_PERSON);
 
     // ---- 2. Composition et export ----
-    const L = placeSubject(W, H, width, height, box);
-    const bgPipe = pipes.start(["-i", background, "-frames:v", "1", "-vf", `scale=${width}:${height}:force_original_aspect_ratio=increase:flags=lanczos,crop=${width}:${height},setsar=1`, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]);
+    const d = await new Promise((res, rej) => { const p = pipes.start(["-i", background, "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "-"]), o = []; p.stdout.on("data", (c) => o.push(c)); p.done.then(() => res(Buffer.concat(o)), rej); }).catch(() => Buffer.alloc(0));
+    if (d.length < 24) throw new Error("Image de décor illisible.");
+    const bw = d.readUInt32BE(16), bh = d.readUInt32BE(20), crop = decorCrop(bw, bh, width, height, decorView);
+    const bgPipe = pipes.start(["-i", background, "-frames:v", "1", "-vf", `crop=${crop.w.toFixed(3)}:${crop.h.toFixed(3)}:${crop.x.toFixed(3)}:${crop.y.toFixed(3)}:exact=1,scale=${width}:${height}:flags=lanczos,setsar=1`, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]);
     let bg = null; for await (const b of rawFrames(bgPipe, width * height * 3)) bg = Buffer.from(b);
     if (!bg) throw new Error("Image de décor illisible.");
-    const rd = pipes.start(["-i", subject, "-vf", `scale=${L.width}:${L.height}:flags=bicubic`, "-pix_fmt", "rgba", "-f", "rawvideo", "-"]);
+    const frontMask = front.length ? polygonMask(front.map((p) => decorToOutput(p, bw, bh, crop)), width, height, 2) : null;
+    // Géométrie : cadrage automatique, ou position exacte choisie à l'écran (miroir, taille, rotation, puis partie visible).
+    let L, chain;
+    if (placement) {
+      const r = placementRect(placement, W, H, width, height), rw = Math.max(2, Math.round(r.width)), rh = Math.max(2, Math.round(r.height));
+      const tw = Math.ceil(Math.abs(rw * Math.cos(r.angle)) + Math.abs(rh * Math.sin(r.angle)) - 1e-6), th = Math.ceil(Math.abs(rw * Math.sin(r.angle)) + Math.abs(rh * Math.cos(r.angle)) - 1e-6);
+      const x = Math.round(r.cx - tw / 2), y = Math.round(r.cy - th / 2), cx = Math.max(0, -x), cy = Math.max(0, -y), cw = Math.min(tw, width - x) - cx, ch = Math.min(th, height - y) - cy;
+      if (cw < 2 || ch < 2) throw new Error("La personne est placée hors de l'image : replacez-la sur le décor.");
+      chain = `${placement.flip ? "hflip," : ""}scale=${rw}:${rh}:flags=bicubic${r.angle ? `,format=rgba,rotate=${r.angle}:ow=${tw}:oh=${th}:c=black@0` : ""},format=rgba,crop=${cw}:${ch}:${cx}:${cy}:exact=1`;
+      L = { width: cw, height: ch, x: x + cx, y: y + cy, feather: {} };
+    } else { L = placeSubject(W, H, width, height, box); chain = `scale=${L.width}:${L.height}:flags=bicubic`; }
+    let gain = null;
+    if (light && mean[3]) { const m = [0, 0, 0]; let n = 0; for (let i = 0; i < bg.length; i += 3 * 101) { for (let c = 0; c < 3; c++) m[c] += bg[i + c]; n++; } gain = lightGain(m.map((v) => v / n), mean.slice(0, 3).map((v) => (255 * v) / mean[3])); }
+    const feet = shadow && box && box.b < H * 0.985, memory = {};
+    const rd = pipes.start(["-i", subject, "-vf", chain, "-pix_fmt", "rgba", "-f", "rawvideo", "-"]);
     const wr = pipes.start(["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${width}x${height}`, "-r", String(fps), "-i", "-", ...(info.audio ? ["-i", source, "-map", "0:v", "-map", "1:a:0", "-af", "aresample=async=1:first_pts=0", "-c:a", "aac", "-b:a", "192k"] : []),
       "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
       "-t", String(total / fps), "-movflags", "+faststart", partial], true);
@@ -184,7 +212,10 @@ export async function replaceBackground({ source, background, out, width, height
       if (signal?.aborted) throw aborted();
       if (n >= total) continue;
       const s = Buffer.from(v); featherSides(s, L.width, L.height, L.feather);
-      compositeOver(s, L.width, L.height, bg, width, height, L.x, L.y, img);
+      if (gain) for (let i = 0; i < s.length; i += 4) { const a = s[i + 3]; if (a) for (let c = 0; c < 3; c++) s[i + c] = Math.min(a, s[i + c] * gain[c] + 0.5); }
+      if (shadow) { bg.copy(img); castShadow(img, width, height, s, L.width, L.height, L.x, L.y, SHADOW, feet, memory); }
+      compositeOver(s, L.width, L.height, shadow ? img : bg, width, height, L.x, L.y, img);
+      if (frontMask) restoreFront(img, bg, frontMask);
       await pipes.write(wr, Buffer.from(img));
       if (debugFrame) await debugFrame.final(img, width, height, n);
       onProgress(Math.min(1, 0.9 + (0.1 * ++n) / total));
@@ -194,7 +225,7 @@ export async function replaceBackground({ source, background, out, width, height
     if (debugFrame) await debugFrame.finish(pipes).catch((e) => notes.push(`Vues de contrôle non créées : ${e.message}`));
     ok = true; onProgress(1);
     return { fps, frames: total, durationSec: total / fps, layout: L, notes, stats: {
-      source: `${w0}×${h0} à ${info.fps} i/s`, travail: `${W}×${H}`, reglage: quality, downsample_ratio: Math.round(ratio * 1000) / 1000, petitCote: side, msParImage: Math.round((Date.now() - t0) / frames), msRvm: Math.round(tRvm / frames), msObjets: Math.round(tObj / frames),
+      source: `${w0}×${h0} à ${info.fps} i/s`, travail: `${W}×${H}`, reglage: quality, downsample_ratio: Math.round(ratio * 1000) / 1000, petitCote: side, lumiere: gain?.map((v) => +v.toFixed(3)), msParImage: Math.round((Date.now() - t0) / frames), msRvm: Math.round(tRvm / frames), msObjets: Math.round(tObj / frames),
       fantomesPct: +((100 * ghosts) / frames).toFixed(2), objetsPct: +((100 * added) / frames).toFixed(2), variationAlpha: +((1000 * change) / Math.max(1, frames - 1)).toFixed(3), memoireMo: Math.round(peak / 1e6), sujet: box } };
   } catch (e) { throw signal?.aborted ? aborted() : e; } finally {
     pipes.close(); debugFrame?.cleanup();
