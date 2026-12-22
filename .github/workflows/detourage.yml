@@ -1,0 +1,22 @@
+name: Contrôle du détourage
+
+on:
+  push:
+    paths: ["scripts/matting.mjs", "scripts/test-matting.mjs", "package-lock.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  detourage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/test-matting.mjs

@@ -3,7 +3,6 @@ import { notFound, redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 import { isAdminUser } from "@/lib/admin";
 import { configStatus } from "@/lib/config";
-import { bgConfig } from "@/lib/bg-removal";
 import { STUDIOS, studioOf } from "@/lib/studios";
 import { getSettings, type Plan } from "@/lib/account";
 import { decideRequest, savePlan, saveSettings, setBlocked, setBonus, setPlan, setStudio } from "./actions";
@@ -27,7 +26,7 @@ const Unavailable = () => <p className="err">Données indisponibles pour le mome
 async function Overview({ sb }: { sb: SB }) {
   type Render = { id: string; status: string; progress: number; kind: string; error: string | null; created_at: string; name: string; studio: string; email: string };
   const o = await rpc<Record<string, number> & { lastRenders: Render[] }>(sb, "admin_overview");
-  const c = configStatus(), bg = bgConfig();
+  const c = configStatus();
   const mark = (b: boolean) => (b ? "✓" : "✕");
   if (!o) return <Unavailable />;
   return (
@@ -51,7 +50,7 @@ async function Overview({ sb }: { sb: SB }) {
         <li>{mark(c.supabase)} Supabase</li>
         <li>{mark(c.gemini)} Gemini ({c.geminiModel}), {c.geminiSecondKey ? "2 clés" : "1 clé"}</li>
         <li>{mark(c.github)} Rendu vidéo (GITHUB_TOKEN)</li>
-        <li>{mark(bg.some((b) => b.configured))} Remplacement de décor (REPLICATE_API_TOKEN)</li>
+        <li>✓ Remplacement de décor (gratuit, sur le serveur de rendu)</li>
       </ul></div>
     </>
   );
@@ -117,11 +116,11 @@ async function Plans({ sb }: { sb: SB }) {
       <p className="mut">Une formule sans prix reste cachée aux clients. Écrivez le prix comme vous voulez l'afficher, par exemple « 5 000 FCFA / mois ».</p>
       {(data as Plan[]).map((p) => (
         <form key={p.id} action={savePlan} className="card">
-          <input type="hidden" name="id" value={p.id} />
+          <input type="hidden" name="id" value={p.id} /><input type="hidden" name="bg" value={p.bg_month} />
           <div className="two"><label>Nom<input name="name" required maxLength={40} defaultValue={p.name} /></label><label>Prix affiché<input name="price" maxLength={60} defaultValue={p.price_label} placeholder="Caché si vide" /></label></div>
           <label>Description<input name="description" maxLength={200} defaultValue={p.description} /></label>
           <div className="two">
-            {([["renders", "Vidéos par mois", p.renders_month], ["ai", "Demandes IA par jour", p.ai_day], ["bg", "Décors par mois", p.bg_month], ["storage", "Stockage (Mo)", p.storage_mb]] as const).map(([n, l, v]) => (
+            {([["renders", "Vidéos par mois", p.renders_month], ["ai", "Demandes IA par jour", p.ai_day], ["storage", "Stockage (Mo)", p.storage_mb]] as const).map(([n, l, v]) => (
               <label key={n}>{l}<input name={n} type="number" min={0} max={10000} required defaultValue={v} /></label>
             ))}
           </div>

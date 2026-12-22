@@ -119,7 +119,8 @@ ok("produit : plan valide et conforme au schéma", !p2.errors.length && ProductA
 ok("produit : musique importée interdite (bibliothèque libre de droits seulement)", !DOCS.product_ad.safeParse({ ...prodDoc, music: { source: "upload", assetId: U(4), rights: true } }).success);
 
 const cr = DOCS.creator.parse({ studio: "creator", format: "9:16", sourceAssetId: U(6), subtitles: [{ start: 0, end: 2, text: "Bonjour" }] });
-ok("créateur : sans détourage terminé → refusé", checkDoc(cr, assets).errors.some((e) => e.includes("arrière-plan")));
+const cr0 = checkDoc(cr, assets);
+ok("créateur : sans clé ni masque → détourage gratuit par le moteur", !cr0.errors.length && (cr0.plan as any).mask === undefined && (cr0.plan as any).source.startsWith("media:"));
 const cr2 = checkDoc(cr, assets, { maskPath: "u/p/detourage/j.mp4" });
 ok("créateur : avec masque → plan (source, masque, décor)", !cr2.errors.length && (cr2.plan as any).mask === "media:u/p/detourage/j.mp4" && (cr2.plan as any).background === "decor:bureau-bleu");
 ok("créateur : vidéo de plus de 60 s refusée", checkDoc({ ...cr, sourceAssetId: U(5) }, assets, { maskPath: "m.mp4" }).errors.some((e) => e.includes("60")));

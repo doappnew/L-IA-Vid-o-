@@ -23,9 +23,8 @@ export default function Privacy() {
           <ul>
             <li><strong>Supabase</strong> : comptes, base de données et fichiers ;</li>
             <li><strong>Render</strong> : hébergement du site ;</li>
-            <li><strong>GitHub</strong> : production des vidéos sur des serveurs temporaires ;</li>
-            <li><strong>Google (Gemini)</strong> : analyse des images, textes, voix et sous-titres. Selon le type d'accès utilisé, Google peut se servir des contenus envoyés pour améliorer ses produits, et des personnes peuvent en relire une partie ;</li>
-            <li><strong>Replicate</strong> ou <strong>Bria</strong> : remplacement de décor, seulement dans le studio Vidéo créateur.</li>
+            <li><strong>GitHub</strong> : production des vidéos et remplacement du décor, sur des serveurs temporaires ;</li>
+            <li><strong>Google (Gemini)</strong> : analyse des images, textes, voix et sous-titres. Selon le type d'accès utilisé, Google peut se servir des contenus envoyés pour améliorer ses produits, et des personnes peuvent en relire une partie.</li>
           </ul>
           <p>Ces prestataires peuvent traiter les données hors de votre pays. N'importez pas de documents confidentiels ni d'informations sensibles.</p>
           <h2>Combien de temps</h2>

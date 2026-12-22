@@ -11,6 +11,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { analyzeBeats, buildCuts } from "./beats.mjs";
 import { imageSize } from "./image-size.mjs";
+import { createMask } from "./matting.mjs";
 
 const require = createRequire(import.meta.url);
 const FFMPEG = require("ffmpeg-static");
@@ -112,6 +113,13 @@ export async function buildProps(studio, plan, ctx) {
     const real = await probeDuration(path.join(ctx.pub, p.source));
     if (!real) throw new Error("Durée de la vidéo source illisible.");
     if (real > 61) throw new Error(`Vidéo source trop longue (${real.toFixed(1)} s, maximum 60 s).`);
+    if (!p.mask) {
+      p.mask = "masque.mp4";
+      console.log("Détourage de la personne (gratuit, sur ce serveur)…");
+      let last = 0;
+      await createMask({ source: path.join(ctx.pub, p.source), out: path.join(ctx.pub, p.mask), durationSec: real, cacheDir: path.join(ctx.root, "out", "modeles"),
+        onProgress: (k) => { const n = Math.floor(k * 60); if (n >= last + 5) { last = n; console.log(`Détourage ${Math.round(k * 100)} %`); ctx.progress?.(n); } } });
+    }
     console.log(`Incrustation sur le décor (${p.format}, ${real.toFixed(2)} s, son d'origine conservé)…`);
     await compositeCreator({ pub: ctx.pub, source: p.source, mask: p.mask, background: p.background, format: p.format, durationSec: real, out: "incrustation.mp4" });
     const { source, mask, background, ...rest } = p;
@@ -127,7 +135,8 @@ export async function renderStudio({ project, doc, render, update, download, upl
   if (!id) throw new Error(`Studio inconnu : ${studio}`);
   if (!doc?.plan || doc.studio !== studio) throw new Error("Document du studio absent ou incomplet : validez-le dans le site.");
   const preview = render.kind === "preview";
-  const props = await buildProps(studio, doc.plan, { pub, root, download, done: new Map() });
+  let base = 0; // part déjà faite avant le montage (détourage)
+  const props = await buildProps(studio, doc.plan, { pub, root, download, done: new Map(), progress: (n) => { base = n; update({ progress: n }).catch(() => {}); } });
 
   const bundled = await bundle({ entryPoint: path.join(root, "src/video/index.ts"), publicDir: pub });
   const comp = await selectComposition({ serveUrl: bundled, id, inputProps: props, browserExecutable: process.env.CHROME_PATH || null });
@@ -141,7 +150,7 @@ export async function renderStudio({ project, doc, render, update, download, upl
     scale: preview ? 0.5 : 1, browserExecutable: process.env.CHROME_PATH || null,
     onProgress: ({ progress }) => {
       const p = Math.floor(progress * 100);
-      if (p >= last + 10) { last = p; console.log(`Rendu ${p} %`); update({ progress: Math.min(95, p) }).catch(() => {}); }
+      if (p >= last + 10) { last = p; console.log(`Rendu ${p} %`); update({ progress: Math.min(95, Math.round(base + (p * (100 - base)) / 100)) }).catch(() => {}); }
     },
   });
   const dest = `${project.user_id}/${project.id}/renders/${render.id}.mp4`;

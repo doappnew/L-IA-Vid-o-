@@ -17,8 +17,8 @@ function Meter({ label, used, max }: { label: string; used: number; max: number 
 
 const includes = (p: Plan) => [
   `${p.renders_month} vidéo(s) par mois`, `${p.ai_day} demandes à l'IA par jour`,
-  p.bg_month ? `${p.bg_month} remplacement(s) de décor par mois` : "", `${p.storage_mb} Mo de stockage`,
-].filter(Boolean);
+  `${p.storage_mb} Mo de stockage`,
+];
 
 export default async function Subscription({ searchParams }: { searchParams: Promise<{ envoye?: string; erreur?: string }> }) {
   const q = await searchParams;
@@ -41,7 +41,6 @@ export default async function Subscription({ searchParams }: { searchParams: Pro
               <Meter label="Vidéos ce mois-ci" used={acc.used.renders} max={acc.plan.renders_month} />
               {acc.bonusRenders > 0 && <p className="mut">+ {acc.bonusRenders} vidéo(s) offerte(s)</p>}
               <Meter label="Demandes à l'IA aujourd'hui" used={acc.used.ai} max={acc.plan.ai_day} />
-              {acc.plan.bg_month > 0 && <Meter label="Décors remplacés ce mois-ci" used={acc.used.bg} max={acc.plan.bg_month} />}
               <Meter label="Stockage (Mo)" used={acc.used.storageMb} max={acc.plan.storage_mb} />
             </>
           )}

@@ -267,15 +267,15 @@ export function checkDoc(doc: z.infer<(typeof DOCS)[StudioDocId]>, assets: Asset
     if (!a || a.kind !== "video") errors.push("Importez la vidéo où vous parlez (MP4).");
     else if (!a.meta?.durationSec) errors.push("Durée de la vidéo non mesurée, réimportez-la.");
     else if (a.meta.durationSec > CREATOR_MAX_SEC + 0.5) errors.push(`Vidéo trop longue (${r2(a.meta.durationSec)} s) : ${CREATOR_MAX_SEC} s au maximum.`);
-    if (!extra.maskPath) errors.push("Lancez d'abord la suppression de l'arrière-plan et attendez qu'elle soit terminée.");
     let bg: string | null = null;
     if (doc.background.source === "library") bg = `decor:${doc.background.id}`;
     else { const b = byId.get(doc.background.assetId); if (!b || b.kind !== "image") errors.push("Décor importé introuvable."); else bg = `media:${b.storage_path}`; }
-    if (a && a.meta?.durationSec && extra.maskPath && bg) {
+    if (a && a.meta?.durationSec && bg) {
       totalSec = r2(a.meta.durationSec);
       plan = { format: doc.format, fps: 30, ...(doc.title ? { title: doc.title } : {}), palette: doc.palette,
         subtitles: doc.subtitlesOn ? doc.subtitles.filter((c) => c.start < totalSec) : [],
-        source: `media:${a.storage_path}`, mask: `media:${extra.maskPath}`, background: bg };
+        source: `media:${a.storage_path}`, background: bg,
+        ...(extra.maskPath ? { mask: `media:${extra.maskPath}` } : {}) }; // sans masque : détourage gratuit par le moteur de rendu
     }
   }
 
