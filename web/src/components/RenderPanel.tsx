@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { TaskProgress } from "@/components/TaskProgress";
 import { useCallback, useEffect, useState } from "react";
 
 type R = { id: string; status: "queued" | "running" | "done" | "failed"; progress: number; error: string | null; created_at: string; stale?: boolean };
@@ -63,6 +64,7 @@ export function RenderPanel({ projectId, configured, validated, preview = false,
       {preview && prev && (
         <div style={{ marginTop: 12 }}>
           <p className={prev.status === "failed" ? "err" : "mut"}>Aperçu : {LABEL[prev.status]}{prev.status === "running" ? ` : ${prev.progress} %` : ""}</p>
+          {prevActive && <TaskProgress task={prev.status === "queued" ? { title: "Votre aperçu va démarrer…", note: "Vous pouvez quitter cette page et revenir plus tard." } : { title: "Création de l'aperçu", sent: prev.progress, total: 100, note: "Vous pouvez quitter cette page et revenir plus tard." }} />}
           {prev.status === "failed" && prev.error && <p className="err">{prev.error}</p>}
           {prev.status === "done" && prevUrl && <video src={prevUrl} controls playsInline preload="metadata" style={{ width: "100%", maxHeight: 420, borderRadius: 12, background: "#000" }} />}
         </div>
@@ -74,7 +76,8 @@ export function RenderPanel({ projectId, configured, validated, preview = false,
             {LABEL[render.status]}{render.status === "running" ? ` : ${render.progress} %` : ""}
             {" · "}{new Date(render.created_at).toLocaleString("fr-FR")}
           </p>
-          {active && <progress max={100} value={render.status === "queued" ? undefined : render.progress} style={{ width: "100%" }} />}
+          {active && <TaskProgress task={render.status === "queued" ? { title: "Votre vidéo va démarrer…", note: "Vous pouvez quitter cette page : la vidéo continue et apparaîtra dans « Mes vidéos »." }
+            : { title: "Création de votre vidéo", sent: render.progress, total: 100, note: "Vous pouvez quitter cette page : la vidéo continue et apparaîtra dans « Mes vidéos »." }} />}
           {render.stale && <p className="err">Le rendu n'a pas démarré après 15 minutes : vérifiez l'onglet Actions de GitHub, puis relancez.</p>}
           {render.status === "failed" && render.error && <p className="err">{render.error}</p>}
           {render.status === "done" && (url

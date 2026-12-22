@@ -7,6 +7,8 @@ import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { validateFile, safeName, type Kind } from "@/lib/files";
 import { takeFiles } from "@/lib/upload";
+import { uploadWithProgress } from "@/lib/upload-progress";
+import { TaskProgress, type Task } from "@/components/TaskProgress";
 import { Thumb, fmtSec, type StudioAsset } from "./kit";
 
 export function StudioMedia({ projectId, assets, accept, hint, title = "Médias", analyze }: {
@@ -16,7 +18,7 @@ export function StudioMedia({ projectId, assets, accept, hint, title = "Médias"
 }) {
   const router = useRouter();
   const sb = supabaseBrowser();
-  const [busy, setBusy] = useState("");
+  const [busy, setBusy] = useState<Task | null>(null);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const shown = assets.filter((a) => accept.includes(a.kind) && !a.meta?.voice);
   const acceptAttr = [accept.includes("image") && "image/png,image/jpeg", accept.includes("video") && "video/mp4", accept.includes("audio") && "audio/mpeg,audio/wav"].filter(Boolean).join(",");
@@ -29,21 +31,22 @@ export function StudioMedia({ projectId, assets, accept, hint, title = "Médias"
     const errors: string[] = []; let n = 0;
     let pos = assets.length;
     for (const [i, file] of files.entries()) {
-      setBusy(`Envoi ${i + 1}/${files.length} : ${file.name}`);
+      const step = files.length > 1 ? ` (${i + 1} sur ${files.length})` : "";
+      setBusy({ title: `Envoi en cours${step}`, name: file.name, sent: 0, total: file.size });
       const v = await validateFile(file);
       if (v.error || !v.mime || !v.kind) { errors.push(v.error ?? `« ${file.name} » : fichier invalide.`); continue; }
       if (!accept.includes(v.kind)) { errors.push(`« ${file.name} » : type de fichier non utilisé par ce studio.`); continue; }
       const path = `${u.user.id}/${projectId}/${crypto.randomUUID()}-${safeName(file.name)}`;
-      const up = await sb.storage.from("media").upload(path, file, { contentType: v.mime, upsert: false });
-      if (up.error) { errors.push(`« ${file.name} » : ${uploadError(up.error.message)}`); continue; }
+      const failed = await uploadWithProgress(sb, path, file, v.mime, (sent, total) => setBusy({ title: `Envoi en cours${step}`, name: file.name, sent, total }));
+      if (failed) { errors.push(`« ${file.name} » : ${uploadError(failed)}`); continue; }
       const ins = await sb.from("assets").insert({ project_id: projectId, kind: v.kind, storage_path: path, filename: file.name, mime_type: v.mime, size_bytes: file.size, position: pos++ }).select("id").single();
       if (ins.error || !ins.data) { await sb.storage.from("media").remove([path]); errors.push(`« ${file.name} » : ${ins.error?.message ?? "enregistrement impossible"}`); continue; }
-      setBusy(`Vérification ${i + 1}/${files.length} : ${file.name}`);
+      setBusy({ title: v.kind === "video" ? `Vérification de la vidéo${step}…` : `Vérification${step}…`, name: file.name, note: "Fichier reçu. Encore quelques secondes." });
       const r = await fetch(`/api/projects/${projectId}/studio/media`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ assetId: ins.data.id }) });
       if (!r.ok) { const j = await r.json().catch(() => ({})); errors.push(j.error ?? `« ${file.name} » : vérification impossible.`); continue; }
       n++;
     }
-    setBusy("");
+    setBusy(null);
     setMsg(errors.length ? { type: "err", text: (n ? `${n} fichier(s) importé(s).\n` : "") + errors.join("\n") } : { type: "ok", text: `${n} fichier(s) importé(s).` });
     router.refresh();
   }
@@ -58,10 +61,10 @@ export function StudioMedia({ projectId, assets, accept, hint, title = "Médias"
   }
 
   async function runAnalyze() {
-    setBusy("Analyse des captures…"); setMsg(null);
+    setBusy({ title: "Analyse des captures…", note: "Cela peut prendre une minute. Gardez cette page ouverte." }); setMsg(null);
     const r = await fetch(`/api/projects/${projectId}/analyze`, { method: "POST" });
     const j = await r.json().catch(() => ({}));
-    setBusy("");
+    setBusy(null);
     setMsg(r.ok ? { type: "ok", text: `${j.analyzed ?? 0} capture(s) analysée(s).${j.failures?.length ? "\n" + j.failures.join("\n") : ""}` } : { type: "err", text: j.error ?? "Analyse impossible." });
     router.refresh();
   }
@@ -70,8 +73,8 @@ export function StudioMedia({ projectId, assets, accept, hint, title = "Médias"
     <div className="card">
       <h2>{title}</h2>
       <p className="mut">{hint}</p>
-      <label className="btn" style={{ display: "inline-flex", width: "auto" }}>
-        ＋ Importer
+      <label className="btn" aria-disabled={!!busy || undefined} style={{ display: "inline-flex", width: "auto" }}>
+        {busy ? "Patientez…" : "＋ Importer"}
         <input type="file" multiple accept={acceptAttr} hidden disabled={!!busy} onChange={(e) => onFiles(takeFiles(e.currentTarget))} />
       </label>
       {analyze && (
@@ -80,7 +83,7 @@ export function StudioMedia({ projectId, assets, accept, hint, title = "Médias"
         </button>
       )}
       {analyze && !analyze.configured && <p className="err">IA non configurée : GEMINI_API_KEY absente côté serveur.</p>}
-      {busy && <p className="mut" role="status">{busy}</p>}
+      {busy && <TaskProgress task={busy} />}
       {msg && <p className={msg.type} style={{ whiteSpace: "pre-line" }} role={msg.type === "err" ? "alert" : "status"}>{msg.text}</p>}
       {shown.length > 0 && (
         <ul className="media-list">

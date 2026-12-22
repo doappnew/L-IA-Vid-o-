@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { CreatorDocT } from "@/lib/studio-docs";
 import { CREATOR_MAX_SEC } from "@/lib/studio-docs";
 import { DECORS, decorThumb } from "@/lib/library";
@@ -14,6 +14,9 @@ export function CreatorEditor({ projectId, initial, validated, assets, formats, 
   const videos = assets.filter((a) => a.kind === "video");
   const images = assets.filter((a) => a.kind === "image");
   const src = videos.find((a) => a.id === doc.sourceAssetId);
+  // La vidéo importée est choisie automatiquement.
+  const firstVideo = videos.find((a) => a.meta?.durationSec)?.id;
+  useEffect(() => { if (!doc.sourceAssetId && firstVideo) update({ sourceAssetId: firstVideo }); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [firstVideo, doc.sourceAssetId]);
   const [bgErr, setBgErr] = useState("");
   const [busy, setBusy] = useState("");
 
@@ -31,7 +34,7 @@ export function CreatorEditor({ projectId, initial, validated, assets, formats, 
         <h2>1. Votre vidéo</h2>
         <p className="mut">Une vidéo où vous parlez, {CREATOR_MAX_SEC} s maximum, avec le son. Le son et la voix d'origine sont conservés. Pour un bon résultat : filmez-vous de face, bien éclairé, téléphone posé.</p>
         <select value={doc.sourceAssetId ?? ""} aria-label="Vidéo source" onChange={(e) => update({ sourceAssetId: e.target.value || null })}>
-          <option value="">{videos.length ? "Choisir la vidéo…" : "Importez d'abord une vidéo, plus haut"}</option>
+          <option value="">{videos.length ? "Choisir la vidéo…" : "Aucune vidéo importée"}</option>
           {videos.map((a) => <option key={a.id} value={a.id}>{a.filename} ({fmtSec(a.meta?.durationSec)})</option>)}
         </select>
         {src?.url && <video src={src.url} controls playsInline preload="metadata" style={{ width: "100%", maxHeight: 320, marginTop: 8, borderRadius: 12, background: "#000" }} />}

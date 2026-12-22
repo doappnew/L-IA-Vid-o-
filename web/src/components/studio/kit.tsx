@@ -50,8 +50,8 @@ export function SaveBar({ s }: { s: ReturnType<typeof useStudioDoc<any>> }) {
   return (
     <div className="card savebar">
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-        <button className="btn ghost" type="button" disabled={s.busy} onClick={() => s.save(false)}>💾 Enregistrer</button>
-        <button className="btn" type="button" disabled={s.busy} onClick={() => s.save(true)}>{s.busy ? "Vérification…" : "✅ Valider le montage"}</button>
+        <button className="btn ghost" type="button" disabled={s.busy} onClick={() => s.save(false)}>Enregistrer</button>
+        <button className="btn" type="button" disabled={s.busy} onClick={() => s.save(true)}>{s.busy ? "Vérification…" : "✅ Valider"}</button>
       </div>
       <p className="mut" style={{ margin: "8px 0 0" }}>{s.validated ? "Montage validé." : s.dirty ? "Modifications non enregistrées." : "Non validé."}</p>
       {s.ok && <p className="ok">{s.ok}</p>}

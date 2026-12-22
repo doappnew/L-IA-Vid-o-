@@ -2,6 +2,7 @@
 // Rien n'est jamais pris sur parole depuis le navigateur.
 import { spawn } from "node:child_process";
 import ffmpegPath from "ffmpeg-static";
+import { withLocalUrl } from "./local-relay";
 
 export type MediaMeta = { durationSec?: number; width?: number; height?: number; hasAudio?: boolean; rotation?: number };
 
@@ -19,7 +20,8 @@ export function parseProbe(text: string): MediaMeta {
   return meta;
 }
 
-export function probeUrl(url: string, timeoutMs = 30_000): Promise<MediaMeta> {
+export const probeUrl = (url: string, timeoutMs = 45_000): Promise<MediaMeta> => withLocalUrl(url, (local) => probeLocal(local, timeoutMs));
+function probeLocal(url: string, timeoutMs: number): Promise<MediaMeta> {
   return new Promise((resolve, reject) => {
     if (!ffmpegPath) return reject(new Error("ffmpeg indisponible sur le serveur"));
     const p = spawn(ffmpegPath, ["-hide_banner", "-i", url]);
@@ -27,12 +29,14 @@ export function probeUrl(url: string, timeoutMs = 30_000): Promise<MediaMeta> {
     const t = setTimeout(() => p.kill("SIGKILL"), timeoutMs);
     p.stderr.on("data", (c) => { if (err.length < 200_000) err += c; });
     p.on("error", (e) => { clearTimeout(t); reject(e); });
-    p.on("close", () => { clearTimeout(t); resolve(parseProbe(err)); });
+    // Arrêt brutal ou délai dépassé : c'est notre outil qui a échoué, pas le fichier de l'utilisateur.
+    p.on("close", (_code, signal) => { clearTimeout(t); signal ? reject(new Error("l'outil de mesure s'est arrêté")) : resolve(parseProbe(err)); });
   });
 }
 
 /** Extrait la piste son d'une vidéo en WAV mono 16 kHz (pour la transcription). */
-export function extractWav(url: string, maxSec = 65, timeoutMs = 90_000): Promise<Uint8Array> {
+export const extractWav = (url: string, maxSec = 65, timeoutMs = 90_000): Promise<Uint8Array> => withLocalUrl(url, (local) => wavFrom(local, maxSec, timeoutMs));
+function wavFrom(url: string, maxSec: number, timeoutMs: number): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     if (!ffmpegPath) return reject(new Error("ffmpeg indisponible sur le serveur"));
     const p = spawn(ffmpegPath, ["-v", "error", "-i", url, "-t", String(maxSec), "-vn", "-ac", "1", "-ar", "16000", "-f", "wav", "pipe:1"]);

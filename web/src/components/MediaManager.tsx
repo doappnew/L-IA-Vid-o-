@@ -3,6 +3,8 @@ import { uploadError } from "@/lib/upload-error";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { uploadWithProgress } from "@/lib/upload-progress";
+import { TaskProgress, type Task } from "@/components/TaskProgress";
 import { validateFile, safeName, type Kind } from "@/lib/files";
 
 export type AssetRow = {
@@ -14,6 +16,7 @@ export function MediaManager({ projectId, assets, geminiConfigured }: { projectI
   const router = useRouter();
   const [msg, setMsg] = useState<{ type: "err" | "ok"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [task, setTask] = useState<Task | null>(null);
   const [asLogo, setAsLogo] = useState(false);
   const sb = supabaseBrowser();
 
@@ -28,12 +31,13 @@ export function MediaManager({ projectId, assets, geminiConfigured }: { projectI
     const errors: string[] = [];
     let imported = 0;
     let next = assets.length ? Math.max(...assets.map((a) => a.position)) + 1 : 0;
-    for (const file of files) {
+    for (const [n, file] of files.entries()) {
+      const title = `Envoi en cours${files.length > 1 ? ` (${n + 1} sur ${files.length})` : ""}`;
       const v = await validateFile(file);
       if (v.error || !v.mime || !v.kind) { errors.push(v.error ?? "Fichier invalide"); continue; }
       const path = `${u.user.id}/${projectId}/${crypto.randomUUID()}-${safeName(file.name)}`;
-      const up = await sb.storage.from("media").upload(path, file, { contentType: v.mime, upsert: false });
-      if (up.error) { errors.push(`« ${file.name} » : ${uploadError(up.error.message)}`); continue; }
+      const failed = await uploadWithProgress(sb, path, file, v.mime, (sent, total) => setTask({ title, name: file.name, sent, total }));
+      if (failed) { errors.push(`« ${file.name} » : ${uploadError(failed)}`); continue; }
       const kind: Kind = asLogo && v.kind === "image" ? "logo" : v.kind;
       const ins = await sb.from("assets").insert({
         project_id: projectId, kind, storage_path: path, filename: file.name,
@@ -42,7 +46,7 @@ export function MediaManager({ projectId, assets, geminiConfigured }: { projectI
       if (ins.error) { await sb.storage.from("media").remove([path]); errors.push(`« ${file.name} » : ${ins.error.message}`); continue; }
       imported++;
     }
-    setBusy(false);
+    setBusy(false); setTask(null);
     if (errors.length) setMsg({ type: "err", text: (imported ? `${imported} fichier(s) importé(s).\n` : "") + errors.join("\n") });
     else setMsg({ type: "ok", text: `${imported} fichier(s) importé(s).` });
     router.refresh();
@@ -65,10 +69,10 @@ export function MediaManager({ projectId, assets, geminiConfigured }: { projectI
   }
 
   async function analyze() {
-    setBusy(true); setMsg(null);
+    setBusy(true); setMsg(null); setTask({ title: "Analyse des captures…", note: "Cela peut prendre une minute. Gardez cette page ouverte." });
     const r = await fetch(`/api/projects/${projectId}/analyze`, { method: "POST" });
     const j = await r.json().catch(() => ({}));
-    setBusy(false);
+    setBusy(false); setTask(null);
     setMsg(r.ok ? { type: "ok", text: `Analyse terminée : ${j.analyzed} image(s).` } : { type: "err", text: j.error ?? "Échec de l'analyse." });
     router.refresh();
   }
@@ -85,6 +89,7 @@ export function MediaManager({ projectId, assets, geminiConfigured }: { projectI
         <input type="checkbox" style={{ width: "auto" }} checked={asLogo} onChange={(e) => setAsLogo(e.target.checked)} />
         Les images ajoutées sont mon logo
       </label>
+      {task && <TaskProgress task={task} />}
       {msg && <p className={msg.type === "err" ? "err" : "okm"} style={{ whiteSpace: "pre-line" }}>{msg.text}</p>}
 
       {assets.length === 0 && <p className="mut">Aucun fichier pour le moment.</p>}

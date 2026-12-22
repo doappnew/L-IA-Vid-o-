@@ -21,7 +21,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { data: signed } = await l.sb.storage.from("media").createSignedUrl(a.storage_path, 600);
   if (!signed?.signedUrl) return NextResponse.json({ error: "Lien du média indisponible." }, { status: 500 });
   let meta;
-  try { meta = await probeUrl(signed.signedUrl); } catch (e) { return NextResponse.json({ error: `Mesure impossible : ${e instanceof Error ? e.message : "erreur"}` }, { status: 500 }); }
+  try { meta = await probeUrl(signed.signedUrl).catch(() => probeUrl(signed.signedUrl)); } // un second essai
+  catch (e) {
+    console.error("Mesure d'un média impossible :", e instanceof Error ? e.message : e);
+    return NextResponse.json({ error: `« ${a.filename} » : vérification impossible pour le moment. Ce n'est pas votre fichier : supprimez-le de la liste et réessayez dans un instant.` }, { status: 500 });
+  }
   const bad = limitError(a.kind, meta, l.project.studio);
   if (bad) {
     await l.sb.storage.from("media").remove([a.storage_path]);

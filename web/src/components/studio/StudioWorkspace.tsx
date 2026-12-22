@@ -78,7 +78,7 @@ export async function StudioWorkspace({ project }: { project: { id: string; name
       {project.studio === "product_ad" && <ProductAdEditor {...common} ai={geminiConfigured()} tts={ttsConfigured()} audioUrls={audioUrls} />}
       {project.studio === "creator" && <CreatorEditor {...common} ai={geminiConfigured()} />}
       <RenderPanel projectId={project.id} configured={githubConfigured()} validated={validated} preview
-        title="Aperçu et vidéo finale" notReady="Validez le montage (bouton « Valider le montage ») avant l'aperçu ou la vidéo." />
+        title="Aperçu et vidéo finale" notReady="Validez le montage (bouton « Valider ») avant l'aperçu ou la vidéo." />
       <DeleteProject projectId={project.id} name={project.name} />
     </main>
   );
