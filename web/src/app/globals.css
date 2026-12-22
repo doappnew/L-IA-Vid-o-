@@ -239,9 +239,9 @@ a.card:active,.btn:active,.pill:active,.tab:active{transform:scale(.98)}
 .lyric{display:grid;grid-template-columns:80px 80px 1fr 44px;gap:6px;align-items:center;margin:6px 0}
 .lyric input{padding:10px}
 .creator .lyric,.lyric:has(> span){grid-template-columns:90px 1fr}
-.decors{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.decors{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
 .decor{border:2px solid var(--line);border-radius:14px;background:#fff;padding:4px;cursor:pointer;display:grid;gap:4px;font:inherit;font-size:12px;color:var(--txt)}
-.decor img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px}.decor .sthumb{width:100%!important;height:auto!important;aspect-ratio:1}
+.decor img{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:10px}.decor .sthumb{width:100%!important;height:auto!important;aspect-ratio:16/10}
 .decor.on{border-color:var(--blue);box-shadow:0 0 0 3px #c9ceff}
 .cfg:not(.card){list-style:none;padding:0;margin:6px 0;font-size:14px}
 .notice{border-left:4px solid var(--gold);background:#fff8e6}

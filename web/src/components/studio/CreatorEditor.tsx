@@ -48,7 +48,7 @@ export function CreatorEditor({ projectId, initial, validated, assets, formats, 
           {DECORS.map((d) => {
             const on = doc.background.source === "library" && doc.background.id === d.id;
             return <button key={d.id} type="button" className={`decor${on ? " on" : ""}`} aria-pressed={on} onClick={() => update({ background: { source: "library", id: d.id } })}>
-              <img src={decorThumb(d.id)} alt="" /><span>{d.title}</span></button>;
+              <img src={decorThumb(d.id)} alt="" loading="lazy" /><span>{d.title}</span></button>;
           })}
           {images.map((a) => {
             const on = doc.background.source === "upload" && doc.background.assetId === a.id;

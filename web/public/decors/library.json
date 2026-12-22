@@ -1,5 +1,81 @@
 [
   {
+    "id": "plateau-tele",
+    "title": "Plateau télé"
+  },
+  {
+    "id": "studio-ambre",
+    "title": "Studio ambre"
+  },
+  {
+    "id": "podcast-fauteuils",
+    "title": "Podcast fauteuils"
+  },
+  {
+    "id": "studio-rouge-bleu",
+    "title": "Studio rouge et bleu"
+  },
+  {
+    "id": "studio-rose",
+    "title": "Studio rose"
+  },
+  {
+    "id": "salon-neon-rouge",
+    "title": "Salon néon rouge"
+  },
+  {
+    "id": "bureau-violet",
+    "title": "Bureau violet"
+  },
+  {
+    "id": "bureau-neon",
+    "title": "Bureau néon"
+  },
+  {
+    "id": "plateau-info",
+    "title": "Plateau info"
+  },
+  {
+    "id": "studio-enceintes",
+    "title": "Studio enceintes"
+  },
+  {
+    "id": "studio-photo",
+    "title": "Studio photo"
+  },
+  {
+    "id": "podium-noir",
+    "title": "Podium noir"
+  },
+  {
+    "id": "salon-clair",
+    "title": "Salon clair"
+  },
+  {
+    "id": "salon-sombre",
+    "title": "Salon sombre"
+  },
+  {
+    "id": "chambre-bleue",
+    "title": "Chambre bleue"
+  },
+  {
+    "id": "bureau-bois-bleu",
+    "title": "Bureau bois bleu"
+  },
+  {
+    "id": "bois-lampes",
+    "title": "Bois et lampes"
+  },
+  {
+    "id": "ecran-gris",
+    "title": "Écran gris"
+  },
+  {
+    "id": "mur-fleuri",
+    "title": "Mur fleuri"
+  },
+  {
     "id": "bureau-bleu",
     "title": "Bureau bleu"
   },

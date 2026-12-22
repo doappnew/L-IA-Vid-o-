@@ -3,6 +3,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { unsupportedClaims } from "../src/lib/claims";
 import { buildAdScript, fitDurations, type AdContext } from "../src/lib/ad-script";
 import { buildProductScript, type ProductContext } from "../src/lib/product-analysis";
+import { DECORS, DECOR_IDS } from "../src/lib/library";
 import { checkDoc, DOCS, emptyDoc, projectDuration, type AssetInfo } from "../src/lib/studio-docs";
 import { parseProbe, limitError } from "../src/lib/media-probe";
 import { replicate, bria, pickProvider, bgConfig, trustedOutput } from "../src/lib/bg-removal";
@@ -191,8 +192,9 @@ ok("coupes : vidéo plus courte que sa coupe raccourcie à 1 temps", cuts[1].dur
 ok("coupes : durée propre d'un média respectée (4 temps)", Math.abs(cuts[2].durationSec - 2) < 1e-6);
 
 /* ---------- Bibliothèques et accès ---------- */
+ok("décors : au moins 25, titres et identifiants cohérents", DECORS.length >= 25 && DECORS.map((d) => d.id).join() === DECOR_IDS.join());
 ok("4 musiques originales présentes", lib.length === 4 && lib.every((t) => existsSync(new URL(`../public/music/${t.id}.mp3`, import.meta.url))));
-for (const d of ["bureau-bleu", "coucher-soleil", "studio-sombre", "pastel", "nature", "neon"])
+for (const d of DECOR_IDS)
   ok(`décor « ${d} » présent (image et vignette)`, existsSync(new URL(`../public/decors/${d}.jpg`, import.meta.url)) && existsSync(new URL(`../public/decors/${d}-mini.webp`, import.meta.url)));
 ok("formats : 9:16 et 16:9 pour la pub appli, 3 formats ailleurs", STUDIOS.find((s) => s.id === "app_ad")!.formats.join() === "9:16,16:9" && STUDIOS.filter((s) => s.adminOnly && s.id !== "app_ad").every((s) => s.formats.length === 3));
 ok("accueil : non-admin → « Bientôt », admin → « Démarrer »", DEFAULT_CARDS.find((s) => s.primary.href.endsWith("birthday"))!.primary.label === "Bientôt" && cardsFor(true).find((s) => s.primary.href.endsWith("birthday"))!.primary.href === "/projects/new?studio=birthday");
