@@ -1,14 +1,52 @@
-// Vérifie que le détourage gratuit démarre sur le serveur de rendu : modèle téléchargé, moteur chargé.
-// Une mire sans personne doit être refusée avec un message clair.
+// Test d'intégration du remplacement d'arrière-plan, avec les vrais modèles et de vraies vidéos fabriquées à partir de
+// scripts/fixtures/personne.mp4 : cadence, durée, taille, son, rotation, vues de contrôle, annulation, nettoyage, sujet conservé.
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { createMask } from "./matting.mjs";
-const ffmpeg = createRequire(import.meta.url)("ffmpeg-static");
-execFileSync(ffmpeg, ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=360x640:rate=30:duration=1", "-pix_fmt", "yuv420p", "/tmp/mire.mp4"]);
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { NO_PERSON, probe, replaceBackground } from "./matting/job.mjs";
+const FF = createRequire(import.meta.url)("ffmpeg-static"), root = path.resolve(import.meta.dirname, "..");
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "detourage-")), f = (n) => path.join(dir, n), ff = (...a) => execFileSync(FF, ["-y", "-v", "error", ...a], { maxBuffer: 1e9 });
+let ok = 0, ko = 0; const t = (n, v) => { if (v) { ok++; console.log("OK :", n); } else { ko++; console.error("ÉCHEC :", n); } };
+const person = path.join(root, "scripts/fixtures/personne.mp4"), background = f("rouge.png"); ff("-f", "lavfi", "-i", "color=0xC80000:s=640x360", "-frames:v", "1", background);
+const pixels = (file, n) => { const b = ff("-i", file, "-vf", `select=eq(n\\,${n})`, "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"); return b; };
+const count = (file) => ff("-i", file, "-an", "-vf", "scale=2:2", "-pix_fmt", "gray", "-f", "rawvideo", "-").length / 4;
+const go = (source, o = {}) => replaceBackground({ source, background, out: f("sortie.mp4"), width: 540, height: 960, workDir: dir, modelsDir: path.join(root, "out/modeles"), quality: "performance", ...o });
+const leftovers = () => fs.readdirSync(dir).filter((x) => /sujet-|partiel|vues\.mkv|resultat\.mkv/.test(x));
+
 try {
-  await createMask({ source: "/tmp/mire.mp4", out: "/tmp/masque.mp4", durationSec: 1, cacheDir: "/tmp/modeles" });
-  console.error("ÉCHEC : une mire a été prise pour une personne."); process.exit(1);
-} catch (e) {
-  if (!/Aucune personne visible/.test(e.message)) { console.error("ÉCHEC :", e.message); process.exit(1); }
-  console.log("OK : modèle chargé, vidéo sans personne refusée.");
-}
+  // Cadences et son
+  for (const [fps, want] of [[24, 24], [25, 25], [60, 30]]) {
+    const src = f(`v${fps}.mp4`); ff("-i", person, "-f", "lavfi", "-i", "sine=440", "-vf", `fps=${fps}`, "-c:v", "libx264", "-c:a", "aac", "-shortest", "-t", "0.8", src);
+    const r = await go(src, fps === 25 ? { debugFile: f("controle.mp4") } : {}), p = await probe(f("sortie.mp4")), n = count(f("sortie.mp4"));
+    t(`${fps} i/s → ${want} i/s, ${n} images, ${p.durationSec} s, son gardé`, r.fps === want && p.fps === want && n === r.frames && Math.abs(p.durationSec - (await probe(src)).durationSec) < 0.1 && p.audio);
+    if (fps === 60) t("cadence réduite signalée", r.notes.some((x) => x.includes("60")));
+    if (fps === 25) {
+      t("vidéo de contrôle à quatre vues", count(f("controle.mp4")) === n);
+      const px = pixels(f("sortie.mp4"), 5), at = (x, y) => [...px.subarray((y * 540 + x) * 3, (y * 540 + x) * 3 + 3)], c = at(20, 20);
+      t(`décor exact dans les coins (${c})`, Math.abs(c[0] - 200) < 8 && c[1] < 8 && c[2] < 8);
+      const B = r.stats.sujet, L = r.layout, k = L.width / +r.stats.travail.split("×")[0], m = at(Math.round(((B.l + B.r) / 2) * k + L.x), Math.round((B.t * 0.3 + B.b * 0.7) * k + L.y));
+      t(`corps opaque et couleur du vêtement gardée (${m})`, m[0] > 120 && m[1] > 60 && m[2] < 90);
+      t("tout le sujet est dans l'image", B.l * k + L.x >= -2 && B.r * k + L.x <= 542 && B.t * k + L.y >= -2);
+    }
+  }
+  // Rotation du téléphone
+  ff("-i", person, "-vf", "scale=360:480,setsar=1,transpose=1", "-t", "0.4", "-c:v", "libx264", f("couche.mp4")); ff("-display_rotation", "90", "-i", f("couche.mp4"), "-c", "copy", f("tourne.mp4"));
+  const rot = await go(f("tourne.mp4")); t(`rotation appliquée (${rot.stats.source})`, rot.stats.source.startsWith("360×480")); t("vidéo sans son : signalée", rot.notes.some((x) => /pas de son/.test(x)));
+  // Deux passages identiques : aucun état gardé d'une vidéo à l'autre
+  await go(f("v24.mp4")); const one = pixels(f("sortie.mp4"), 3); await go(f("v24.mp4")); t("même vidéo deux fois : résultat identique", one.equals(pixels(f("sortie.mp4"), 3)));
+  t("fichiers temporaires supprimés", leftovers().length === 0);
+  // Annulation
+  const stop = new AbortController(); fs.rmSync(f("sortie.mp4")); let msg = "";
+  await go(person, { signal: stop.signal, onProgress: (p) => p > 0.2 && stop.abort() }).catch((e) => (msg = e.message));
+  t("annulation : arrêt propre, aucun fichier", msg === "Traitement annulé." && !fs.existsSync(f("sortie.mp4")) && leftovers().length === 0);
+  // Refus clairs
+  ff("-f", "lavfi", "-i", "testsrc=size=360x640:rate=30:duration=0.5", "-pix_fmt", "yuv420p", f("mire.mp4"));
+  msg = ""; await go(f("mire.mp4")).catch((e) => (msg = e.message)); t("vidéo sans personne refusée", msg === NO_PERSON);
+  fs.writeFileSync(f("faux.mp4"), "pas une vidéo"); msg = ""; await go(f("faux.mp4")).catch((e) => (msg = e.message)); t("faux fichier refusé", /illisible/.test(msg));
+  // Vitesse réelle de cette machine en Full HD, réglage automatique
+  ff("-i", person, "-vf", "scale=1080:1080,pad=1080:1920:0:840", "-t", "0.4", "-c:v", "libx264", f("hd.mp4"));
+  const hd = await go(f("hd.mp4"), { quality: "auto", width: 1080, height: 1920 }); console.log(`Full HD : ${hd.stats.msParImage} ms par image, soit ${Math.round((hd.stats.msParImage * 1800) / 60000)} min pour 60 s à 30 i/s (${os.cpus().length} processeurs). ${JSON.stringify(hd.stats)}`);
+} finally { fs.rmSync(dir, { recursive: true, force: true }); }
+console.log(`${ok} vérifications OK, ${ko} échec(s).`); process.exit(ko ? 1 : 0);

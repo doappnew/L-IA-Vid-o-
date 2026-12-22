@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { CreatorDocT } from "@/lib/studio-docs";
-import { CREATOR_MAX_SEC } from "@/lib/studio-docs";
+import { CREATOR_MAX_SEC, CUT_QUALITY } from "@/lib/studio-docs";
 import { DECORS, decorThumb } from "@/lib/library";
 import { FormatPicker, SaveBar, Thumb, fmtSec, useStudioDoc, type StudioAsset } from "./kit";
 import { PaletteFields } from "./ad-parts";
@@ -43,7 +43,7 @@ export function CreatorEditor({ projectId, initial, validated, assets, formats, 
 
       <div className="card">
         <h2>2. Nouveau décor</h2>
-        <p className="mut">Votre arrière-plan est remplacé automatiquement et gratuitement pendant la création de la vidéo. Comptez environ 10 minutes pour 1 minute de vidéo.</p>
+        <p className="mut">Votre arrière-plan est remplacé automatiquement et gratuitement pendant la création de la vidéo. Comptez environ 30 minutes pour 1 minute de vidéo : vous pouvez fermer la page, la vidéo continue.</p>
         <div className="decors">
           {DECORS.map((d) => {
             const on = doc.background.source === "library" && doc.background.id === d.id;
@@ -57,6 +57,17 @@ export function CreatorEditor({ projectId, initial, validated, assets, formats, 
           })}
         </div>
         <p className="mut">Vous pouvez aussi importer votre propre image de décor (PNG ou JPG).</p>
+        <details>
+          <summary>Réglages du détourage</summary>
+          <label>Qualité
+            <select value={doc.quality} onChange={(e) => update({ quality: e.target.value as CreatorDocT["quality"] })}>
+              {Object.entries(CUT_QUALITY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select></label>
+          <label className="check"><input type="checkbox" checked={doc.keepObjects} onChange={(e) => update({ keepObjects: e.target.checked })} /> Chercher aussi les objets tenus en main</label>
+          <p className="mut">À cocher seulement si un objet (micro, téléphone, sac) disparaît. Le détourage est fait pour les personnes : avec cette option, un morceau de l'ancien décor peut rester.</p>
+          <label className="check"><input type="checkbox" checked={doc.debugViews} onChange={(e) => update({ debugViews: e.target.checked })} /> Créer aussi la vidéo de contrôle</label>
+          <p className="mut">Elle montre côte à côte : l'original, la transparence, la personne détourée et le résultat.</p>
+        </details>
       </div>
 
       <div className="card">

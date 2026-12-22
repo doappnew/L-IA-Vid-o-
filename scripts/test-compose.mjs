@@ -1,0 +1,94 @@
+// Tests des calculs du remplacement d'arrière-plan (sans modèle ni vidéo). Lancement : node scripts/test-compose.mjs
+import * as C from "./matting/compose.mjs";
+import { RvmEngine } from "./matting/rvm.mjs";
+let ok = 0, ko = 0;
+const t = (name, v) => { if (v) ok++; else { ko++; console.error("ÉCHEC :", name); } };
+const fails = (name, f, re) => { try { f(); t(name, false); } catch (e) { t(name, re.test(e.message)); } };
+const near = (a, b, e = 1e-6) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= e);
+const F = [1, 0.5, 0], B = [0, 0.25, 1];
+
+// Formule
+t("alpha 0 → décor", near(C.compositePixel(F, 0, B), B));
+t("alpha 1 → sujet", near(C.compositePixel(F, 1, B), F));
+t("alpha 0,5 → moyenne", near(C.compositePixel(F, 0.5, B), [0.5, 0.375, 0.5]));
+fails("alpha NaN refusé", () => C.compositePixel(F, NaN, B), /fini/);
+fails("canaux manquants refusés", () => C.compositePixel([1, 2], 1, B), /3 canaux/);
+
+// Chaîne réelle : prémultiplication 8 bits puis pose sur le décor
+const planar = (px) => { const n = px.length, o = new Float32Array(n * 3); px.forEach((p, i) => p.forEach((v, c) => (o[i + c * n] = v))); return o; };
+const bg4 = Buffer.from([0, 64, 255, 0, 64, 255, 0, 64, 255, 0, 64, 255]);
+const sub = C.premultiply(planar([F, F, F, F]), Float32Array.of(0, 1, 0.5, 0.25), 4);
+const res = C.compositeOver(sub, 4, 1, bg4, 4, 1, 0, 0);
+t("chaîne : alpha 0 = décor exact", near([...res.subarray(0, 3)], [0, 64, 255]));
+t("chaîne : alpha 1 = sujet exact, ordre RVB", near([...res.subarray(3, 6)], [255, 128, 0]));
+t("chaîne : alpha 0,5", near([...res.subarray(6, 9)], [128, 96, 128], 1));
+let worst = 0; for (let i = 0; i < 2000; i++) { const f = [Math.random(), Math.random(), Math.random()], a = Math.random(), b = Buffer.from([0, 0, 0].map(() => (Math.random() * 256) | 0));
+  const out = C.compositeOver(C.premultiply(Float32Array.from(f), Float32Array.of(a), 1), 1, 1, b, 1, 1, 0, 0), want = C.compositePixel(f, a, [...b].map((v) => v / 255));
+  for (let c = 0; c < 3; c++) worst = Math.max(worst, Math.abs(out[c] - want[c] * 255)); }
+t(`écart maximal à la formule exacte ≤ 1,6/255 (mesuré ${worst.toFixed(2)})`, worst <= 1.6);
+fails("sujet de mauvaise taille refusé", () => C.compositeOver(Buffer.alloc(8), 1, 1, Buffer.alloc(3), 1, 1, 0, 0), /attendus/);
+fails("décor de mauvaise taille refusé", () => C.compositeOver(Buffer.alloc(4), 1, 1, Buffer.alloc(4), 1, 1, 0, 0), /Décor/);
+fails("alpha et couleurs incompatibles refusés", () => C.premultiply(new Float32Array(3), new Float32Array(2), 1), /tailles différentes/);
+const shifted = C.compositeOver(C.premultiply(planar([F, F]), Float32Array.of(1, 1), 2), 2, 1, bg4, 4, 1, 3, 0);
+t("décalage : seule la partie visible est posée", near([...shifted.subarray(9)], [255, 128, 0]) && near([...shifted.subarray(0, 9)], [0, 64, 255, 0, 64, 255, 0, 64, 255]));
+
+// Sorties du modèle
+const T = (data, dims, type = "float32") => ({ data: Float32Array.from(data), dims, type });
+C.checkTensor("pha", T([0, 1], [1, 2]), [1, 2]); t("tenseur correct accepté", true);
+fails("NaN détecté", () => C.checkTensor("pha", T([0, NaN], [1, 2]), [1, 2]), /invalide/);
+fails("infini détecté", () => C.checkTensor("pha", T([0, Infinity], [1, 2]), [1, 2]), /invalide/);
+fails("hors plage détecté", () => C.checkTensor("pha", T([0, 3], [1, 2]), [1, 2]), /invalide/);
+fails("dimensions détectées", () => C.checkTensor("pha", T([0, 1], [2, 1]), [1, 2]), /dimensions/);
+fails("type détecté", () => C.checkTensor("pha", T([0, 1], [1, 2], "float16"), [1, 2]), /float32/);
+t("RVB → plans", near([...C.toPlanar(Buffer.from([255, 0, 51, 0, 255, 102]), 2)], [1, 0, 0, 1, 0.2, 0.4]));
+
+// downsample_ratio
+t("ratio : repères officiels en 1920", C.chooseRatio(1920, 1080, "quality") === 0.4 && Math.abs(C.chooseRatio(1920, 1080, "balanced") - 0.267) < 0.001);
+t("ratio auto : en pied → plus fin", C.chooseRatio(1080, 1920, "auto", 0.07) === 0.4 && C.chooseRatio(1080, 1920, "auto", 0.3) < 0.3);
+t("ratio jamais > 1", C.chooseRatio(300, 200, "quality") === 1);
+fails("réglage inconnu refusé", () => C.chooseRatio(10, 10, "turbo"), /inconnu/);
+
+// Stabilisation : immobile → moins de clignotement ; mouvement → aucune mémoire
+const W = 64, H = 64, N = W * H, still = Buffer.alloc(N * 3, 90), moved = Buffer.alloc(N * 3, 200);
+let a = new Float32Array(N).fill(0.4); C.stabilize(a, new Float32Array(N).fill(1), still, still, W, H); t("stabilise une zone immobile", Math.abs(a[0] - 0.76) < 1e-5);
+a = new Float32Array(N).fill(0); C.stabilize(a, new Float32Array(N).fill(1), moved, still, W, H); t("aucune traînée quand l'image bouge", a.every((v) => v === 0));
+
+// Fantômes : grande surface indécise tranchée, bord fin conservé
+const gw = 640, gh = 640, g = new Float32Array(gw * gh);
+for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) g[y * gw + x] = x < 300 ? 0.8 : x < 304 ? 0.5 : 0;
+C.resolveGhosts(g, gw, gh); t("large zone à 80 % rendue pleine", g[320 * gw + 100] > 0.99);
+const e = new Float32Array(gw * gh); for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) e[y * gw + x] = x < 300 ? 1 : x < 306 ? 0.5 : 0;
+C.resolveGhosts(e, gw, gh); t("bord doux de 6 px inchangé", e[320 * gw + 302] === 0.5);
+
+// Objets tenus
+const S = 100, person = new Float32Array(S * S), map = new Float32Array(S * S), box = (m, x0, y0, x1, y1, v) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) m[y * S + x] = v; };
+box(person, 30, 20, 60, 100, 1); box(map, 30, 20, 60, 100, 1); box(map, 60, 50, 68, 58, 0.95); box(person, 60, 50, 68, 58, 0.25); box(map, 80, 10, 95, 25, 0.95); box(map, 20, 60, 30, 75, 0.95);
+const held = C.heldObjects(map, person, S);
+t("objet touchant la main gardé", held && held[54 * S + 64] > 0.9); t("objet isolé du fond ignoré", held && !held[17 * S + 87]); t("élément du fond collé mais sûr pour RVM ignoré", held && !held[67 * S + 24]);
+const track = {}; const seen = [1, 2, 3, 4, 5].map(() => Boolean(C.heldObjects(map, person, S, { track }))); t("objet confirmé sur 4 images avant d'apparaître", seen.join() === "false,false,false,true,true");
+
+// Cadrage
+const inside = (L, b, w, h, W2, H2) => { const kx = L.width / w, ky = L.height / h; return b.l * kx + L.x >= -2 && b.r * kx + L.x <= W2 + 2 && b.t * ky + L.y >= -2 && b.b * ky + L.y <= H2 + 2; };
+t("même format : cadrage d'origine", (() => { const L = C.placeSubject(720, 1280, 1080, 1920, { l: 100, t: 50, r: 600, b: 1280 }); return L.x === 0 && L.y === 0 && L.width === 1080 && L.height === 1920; })());
+let bad = 0; for (let i = 0; i < 5000; i++) { const [w, h] = [[1920, 1080], [1280, 720], [720, 1600], [1080, 1920], [640, 480], [1000, 1000]][i % 6], [W2, H2] = [[1080, 1920], [1920, 1080], [1080, 1080]][(i / 6 | 0) % 3];
+  const l = Math.random() * w * 0.8, tt = Math.random() * h * 0.8, b = { l, t: tt, r: l + 20 + Math.random() * (w - l - 20), b: tt + 20 + Math.random() * (h - tt - 20) }; if (!inside(C.placeSubject(w, h, W2, H2, b), b, w, h, W2, H2)) bad++; }
+t(`5000 cadrages au hasard : corps jamais coupé (${bad} défaut)`, bad === 0);
+t("corps coupé par le bas : posé sur le bas", (() => { const L = C.placeSubject(1920, 1080, 1080, 1920, { l: 500, t: 100, r: 1400, b: 1080 }); return L.y + L.height === 1920; })());
+t("boîte du sujet, bruit ignoré", (() => { const m = new Float32Array(200 * 200); for (let y = 50; y < 200; y++) for (let x = 60; x < 120; x++) m[y * 200 + x] = 1; m[3] = 1; const b = C.subjectBox(m, 200, 200); return b.l === 60 && b.r === 120 && b.t === 50 && b.b === 200; })());
+
+// États récurrents (faux modèle qui compte ses passages) : enchaînés, isolés, remis à zéro
+class Fake { constructor(type, data, dims) { this.type = type; this.data = data; this.dims = dims; this.free = 0; } dispose() { this.free++; } }
+const session = (delay = 0) => ({ inputNames: ["src", "r1i", "r2i", "r3i", "r4i", "downsample_ratio"], outputNames: ["fgr", "pha", "r1o", "r2o", "r3o", "r4o"],
+  async run(x) { if (delay) await new Promise((r) => setTimeout(r, delay)); const n = 4, next = (k) => new Fake("float32", Float32Array.of(x[k].data[0] + 1), [1]);
+    return { fgr: new Fake("float32", new Float32Array(n * 3), [1, 3, 2, 2]), pha: new Fake("float32", new Float32Array(n).fill(x.r1i.data[0] / 100), [1, 1, 2, 2]), r1o: next("r1i"), r2o: next("r2i"), r3o: next("r3i"), r4o: next("r4i") }; }, async release() { this.closed = true; } });
+const ort = { Tensor: Fake }, img = Buffer.alloc(12), A = new RvmEngine(session(), ort), Z = new RvmEngine(session(), ort), seq = [];
+for (let i = 0; i < 3; i++) { seq.push(Math.round((await A.run(img, 2, 2, 0.5)).pha[0] * 100)); if (i < 1) await Z.run(img, 2, 2, 0.5); }
+t("états réinjectés d'une image à l'autre", seq.join() === "0,1,2"); t("deux vidéos : états séparés", A.states[0].data[0] === 3 && Z.states[0].data[0] === 1);
+const old = A.states[0]; await A.run(img, 2, 2, 0.5); t("anciens états libérés", old.free === 1);
+A.reset(); t("nouvelle vidéo : états remis à zéro", A.states.every((s) => s.data[0] === 0) && (await A.run(img, 2, 2, 0.5)).pha[0] === 0);
+await A.run(img, 2, 2, 0.5); await A.run(img, 2, 2, 1); t("autre définition : mémoire remise à zéro", A.states[0].data[0] === 1);
+const slow = new RvmEngine(session(30), ort), first = slow.run(img, 2, 2, 0.5); let refused = false; await slow.run(img, 2, 2, 0.5).catch((x) => (refused = /en même temps/.test(x.message))); await first; t("deux images en parallèle refusées", refused);
+const sess = session(), X = new RvmEngine(sess, ort), st = X.states[0]; await X.close(); t("fermeture : états et modèle libérés", st.free === 1 && sess.closed);
+fails("modèle sans « fgr » refusé", () => new RvmEngine({ ...session(), outputNames: ["pha"] }, ort), /fgr/);
+
+console.log(`${ok} vérifications OK, ${ko} échec(s).`); process.exit(ko ? 1 : 0);

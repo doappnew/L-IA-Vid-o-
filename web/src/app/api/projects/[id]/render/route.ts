@@ -11,14 +11,16 @@ async function latest(sb: Awaited<ReturnType<typeof supabaseServer>>, id: string
   return data;
 }
 async function withUrl(sb: Awaited<ReturnType<typeof supabaseServer>>, id: string, r: Awaited<ReturnType<typeof latest>>) {
-  if (!r) return { render: null, url: null };
-  let url: string | null = null;
+  if (!r) return { render: null, url: null, controlUrl: null };
+  let url: string | null = null, controlUrl: string | null = null;
   if (r.status === "done" && r.output_path) {
     const { data } = await sb.storage.from("media").createSignedUrl(r.output_path, 3600, r.kind === "preview" ? undefined : { download: `demo-${id.slice(0, 8)}.mp4` });
     url = data?.signedUrl ?? null;
+    // Vidéo de contrôle du détourage, présente seulement si l'utilisateur l'a demandée.
+    if (r.kind !== "preview") controlUrl = (await sb.storage.from("media").createSignedUrl(r.output_path.replace(/\.mp4$/, "-controle.mp4"), 3600)).data?.signedUrl ?? null;
   }
   const stale = r.status === "queued" && Date.now() - new Date(r.created_at).getTime() > STALE_MIN * 60_000;
-  return { render: { ...r, stale }, url };
+  return { render: { ...r, stale }, url, controlUrl };
 }
 
 /** État du dernier rendu (et du dernier aperçu) ; lien signé (1 h) quand il est terminé. */

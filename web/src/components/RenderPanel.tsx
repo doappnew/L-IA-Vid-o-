@@ -14,6 +14,7 @@ export function RenderPanel({ projectId, configured, validated, preview = false,
 }) {
   const [render, setRender] = useState<R | null>(null);
   const [url, setUrl] = useState<string | null>(null);
+  const [controlUrl, setControlUrl] = useState<string | null>(null);
   const [prev, setPrev] = useState<R | null>(null);
   const [prevUrl, setPrevUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -23,7 +24,7 @@ export function RenderPanel({ projectId, configured, validated, preview = false,
     const r = await fetch(`/api/projects/${projectId}/render`, { cache: "no-store" });
     if (!r.ok) return;
     const j = await r.json();
-    setRender(j.render); setUrl(j.url ?? null);
+    setRender(j.render); setUrl(j.url ?? null); setControlUrl(j.controlUrl ?? null);
     setPrev(j.preview ?? null); setPrevUrl(j.previewUrl ?? null);
   }, [projectId]);
 
@@ -83,6 +84,12 @@ export function RenderPanel({ projectId, configured, validated, preview = false,
           {render.status === "done" && (url
             ? <a className="btn" href={url} download>⬇ Télécharger le MP4</a>
             : <p className="err">Vidéo terminée mais lien de téléchargement indisponible : rechargez la page.</p>)}
+          {render.status === "done" && controlUrl && (
+            <details style={{ marginTop: 10 }}>
+              <summary>Vidéo de contrôle du détourage</summary>
+              <p className="mut">De gauche à droite : l'original, la transparence (blanc = gardé), la personne détourée, le résultat. Le numéro d'image et l'instant sont en haut à gauche.</p>
+              <video src={controlUrl} controls playsInline preload="metadata" style={{ width: "100%", borderRadius: 12, background: "#000" }} />
+            </details>)}
           {render.status === "done" && <p className="mut">Le lien est valable 1 heure ; rechargez la page pour en obtenir un nouveau.</p>}
         </div>
       )}

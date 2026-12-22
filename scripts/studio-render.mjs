@@ -11,7 +11,8 @@ import path from "node:path";
 import fs from "node:fs";
 import { analyzeBeats, buildCuts } from "./beats.mjs";
 import { imageSize } from "./image-size.mjs";
-import { createMask } from "./matting.mjs";
+import { createMask } from "./matting/ancien.mjs"; // secours : MATTING_ENGINE=ancien
+import { replaceBackground } from "./matting/job.mjs";
 
 const require = createRequire(import.meta.url);
 const FFMPEG = require("ffmpeg-static");
@@ -113,17 +114,25 @@ export async function buildProps(studio, plan, ctx) {
     const real = await probeDuration(path.join(ctx.pub, p.source));
     if (!real) throw new Error("Durée de la vidéo source illisible.");
     if (real > 61) throw new Error(`Vidéo source trop longue (${real.toFixed(1)} s, maximum 60 s).`);
-    if (!p.mask) {
-      p.mask = "masque.mp4";
-      console.log("Détourage de la personne (gratuit, sur ce serveur)…");
-      let last = 0;
-      await createMask({ source: path.join(ctx.pub, p.source), out: path.join(ctx.pub, p.mask), durationSec: real, cacheDir: path.join(ctx.root, "out", "modeles"),
-        onProgress: (k) => { const n = Math.floor(k * 60); if (n >= last + 5) { last = n; console.log(`Détourage ${Math.round(k * 100)} %`); ctx.progress?.(n); } } });
+    const { source, mask, background, quality, keepObjects, debugViews, ...rest } = p;
+    const at = (f) => path.join(ctx.pub, f), durationSec = Math.round(real * 1000) / 1000;
+    let last = 0;
+    const follow = (k) => { const n = Math.floor(k * 60); if (n >= last + 3) { last = n; console.log(`Détourage ${Math.round(k * 100)} %`); ctx.progress?.(n); } };
+    // Ancien moteur : seulement s'il est demandé (secours) ou si un masque de prestataire existe déjà.
+    if (mask || process.env.MATTING_ENGINE === "ancien") {
+      console.log("Détourage : ancien moteur.");
+      if (!mask) await createMask({ source: at(source), out: at("masque.mp4"), durationSec: real, cacheDir: path.join(ctx.root, "out", "modeles"), onProgress: follow });
+      await compositeCreator({ pub: ctx.pub, source, mask: mask ?? "masque.mp4", background, format: p.format, durationSec: real, out: "incrustation.mp4" });
+      return { ...rest, durationSec, video: { src: "incrustation.mp4" } };
     }
-    console.log(`Incrustation sur le décor (${p.format}, ${real.toFixed(2)} s, son d'origine conservé)…`);
-    await compositeCreator({ pub: ctx.pub, source: p.source, mask: p.mask, background: p.background, format: p.format, durationSec: real, out: "incrustation.mp4" });
-    const { source, mask, background, ...rest } = p;
-    return { ...rest, durationSec: Math.round(real * 1000) / 1000, video: { src: "incrustation.mp4" } };
+    console.log("Remplacement de l'arrière-plan (gratuit, sur ce serveur)…");
+    const [width, height] = SIZE[p.format];
+    const r = await replaceBackground({ source: at(source), background: at(background), out: at("incrustation.mp4"), width, height, workDir: ctx.pub, modelsDir: path.join(ctx.root, "out", "modeles"),
+      quality: quality ?? "auto", keepObjects: keepObjects === true, debugFile: debugViews ? path.join(ctx.root, "out", "vues-de-controle.mp4") : null, signal: ctx.signal, onProgress: follow });
+    for (const n of r.notes) console.log(`Note : ${n}`);
+    console.log(`Détourage terminé : ${JSON.stringify(r.stats)}`);
+    if (debugViews) ctx.debugFile = path.join(ctx.root, "out", "vues-de-controle.mp4");
+    return { ...rest, fps: r.fps, durationSec, video: { src: "incrustation.mp4" } };
   }
   return p;
 }
@@ -135,8 +144,12 @@ export async function renderStudio({ project, doc, render, update, download, upl
   if (!id) throw new Error(`Studio inconnu : ${studio}`);
   if (!doc?.plan || doc.studio !== studio) throw new Error("Document du studio absent ou incomplet : validez-le dans le site.");
   const preview = render.kind === "preview";
+  // Arrêt propre si la demande n'est plus en cours (projet supprimé, demande annulée).
+  const stop = new AbortController();
+  const report = (n) => update({ progress: n }).then((rows) => { if (Array.isArray(rows) && (!rows.length || rows[0].status === "failed")) stop.abort(); }).catch(() => {});
   let base = 0; // part déjà faite avant le montage (détourage)
-  const props = await buildProps(studio, doc.plan, { pub, root, download, done: new Map(), progress: (n) => { base = n; update({ progress: n }).catch(() => {}); } });
+  const ctx = { pub, root, download, done: new Map(), signal: stop.signal, progress: (n) => { base = n; report(n); } };
+  const props = await buildProps(studio, doc.plan, ctx);
 
   const bundled = await bundle({ entryPoint: path.join(root, "src/video/index.ts"), publicDir: pub });
   const comp = await selectComposition({ serveUrl: bundled, id, inputProps: props, browserExecutable: process.env.CHROME_PATH || null });
@@ -155,6 +168,7 @@ export async function renderStudio({ project, doc, render, update, download, upl
   });
   const dest = `${project.user_id}/${project.id}/renders/${render.id}.mp4`;
   const size = await upload(dest, fs.readFileSync(out));
+  if (ctx.debugFile && fs.existsSync(ctx.debugFile)) await upload(dest.replace(/\.mp4$/, "-controle.mp4"), fs.readFileSync(ctx.debugFile)).catch((e) => console.log(`Vues de contrôle non envoyées : ${e.message}`));
   await update({ status: "done", progress: 100, output_path: dest });
   console.log(`OK : ${dest} (${(size / 1e6).toFixed(1)} Mo)`);
 }

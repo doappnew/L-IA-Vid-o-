@@ -1,3 +1,4 @@
+// ANCIEN MOTEUR (secours : variable MATTING_ENGINE=ancien). Le moteur actuel est dans job.mjs.
 // Détourage gratuit de la personne, image par image, avec Robust Video Matting (licence GPL-3.0),
 // exécuté sur le serveur de rendu : aucune clé, aucun coût, la vidéo ne part chez aucun prestataire de plus.
 import { spawn } from "node:child_process";

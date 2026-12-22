@@ -128,7 +128,14 @@ export const CreatorDoc = z.object({
   subtitlesOn: z.boolean().default(true),
   subtitles: z.array(Cue).max(400).default([]),
   palette: Palette.default(DEFAULT_PALETTE),
+  quality: z.enum(["auto", "quality", "balanced", "performance"]).default("auto"),
+  keepObjects: z.boolean().default(false), // second repérage, distinct du détourage de la personne
+  debugViews: z.boolean().default(false), // vidéo de contrôle à quatre vues
 });
+/** Réglages du détourage proposés à l'écran. */
+export const CUT_QUALITY = {
+  auto: "Automatique (conseillé)", quality: "Qualité maximale (plus lent)", balanced: "Équilibré", performance: "Rapide (détails fins moins précis)",
+} as const;
 export type CreatorDocT = z.infer<typeof CreatorDoc>;
 
 export const DOCS = { app_ad: AppAdDoc, birthday: BirthdayDoc, music_clip: MusicClipDoc, product_ad: ProductAdDoc, creator: CreatorDoc } as const;
@@ -270,11 +277,15 @@ export function checkDoc(doc: z.infer<(typeof DOCS)[StudioDocId]>, assets: Asset
     let bg: string | null = null;
     if (doc.background.source === "library") bg = `decor:${doc.background.id}`;
     else { const b = byId.get(doc.background.assetId); if (!b || b.kind !== "image") errors.push("Décor importé introuvable."); else bg = `media:${b.storage_path}`; }
+    // Une vidéo horizontale dans une sortie verticale laisse la personne petite : on ne coupe jamais le corps, on prévient.
+    const shape = a?.meta?.width && a.meta.height ? a.meta.width / a.meta.height : null;
+    if (shape && shape > 1.2 && doc.format === "9:16") warnings.push("Votre vidéo est horizontale : choisissez le format 16:9 pour que la personne reste grande. En vertical, elle sera plus petite pour ne pas couper le corps.");
+    if (shape && shape < 0.8 && doc.format === "16:9") warnings.push("Votre vidéo est verticale : le format 9:16 garde le cadrage d'origine.");
     if (a && a.meta?.durationSec && bg) {
       totalSec = r2(a.meta.durationSec);
       plan = { format: doc.format, fps: 30, ...(doc.title ? { title: doc.title } : {}), palette: doc.palette,
         subtitles: doc.subtitlesOn ? doc.subtitles.filter((c) => c.start < totalSec) : [],
-        source: `media:${a.storage_path}`, background: bg,
+        source: `media:${a.storage_path}`, background: bg, quality: doc.quality, keepObjects: doc.keepObjects, debugViews: doc.debugViews,
         ...(extra.maskPath ? { mask: `media:${extra.maskPath}` } : {}) }; // sans masque : détourage gratuit par le moteur de rendu
     }
   }

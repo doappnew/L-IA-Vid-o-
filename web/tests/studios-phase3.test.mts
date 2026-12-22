@@ -198,6 +198,18 @@ ok("formats : 9:16 et 16:9 pour la pub appli, 3 formats ailleurs", STUDIOS.find(
 ok("accueil : non-admin → « Bientôt », admin → « Démarrer »", DEFAULT_CARDS.find((s) => s.primary.href.endsWith("birthday"))!.primary.label === "Bientôt" && cardsFor(true).find((s) => s.primary.href.endsWith("birthday"))!.primary.href === "/projects/new?studio=birthday");
 ok("accès : non-admin n'ouvre aucun nouveau studio", STUDIOS.filter((s) => s.adminOnly).every((s) => !openTo(s, false)));
 
+/* ---------- Détourage : réglages transmis au moteur ---------- */
+{
+  const vid = (width: number, height: number) => [{ id: U(6), kind: "video", storage_path: "u/p/v.mp4", filename: "v.mp4", meta: { durationSec: 10, width, height, hasAudio: true } }] as any;
+  const base = DOCS.creator.parse({ studio: "creator", format: "9:16", sourceAssetId: U(6) });
+  const p: any = checkDoc(base, vid(1080, 1920), {}).plan;
+  ok("détourage : réglages par défaut (auto, objets et contrôle désactivés)", p.quality === "auto" && p.keepObjects === false && p.debugViews === false);
+  const q: any = checkDoc({ ...base, quality: "quality", keepObjects: true, debugViews: true }, vid(1080, 1920), {}).plan;
+  ok("détourage : choix de l'utilisateur transmis", q.quality === "quality" && q.keepObjects && q.debugViews);
+  ok("détourage : réglage inconnu refusé", !DOCS.creator.safeParse({ ...base, quality: "turbo" }).success);
+  ok("cadrage : vidéo horizontale en 9:16 signalée, pas en 16:9", checkDoc(base, vid(1920, 1080), {}).warnings.some((w) => w.includes("horizontale")) && !checkDoc({ ...base, format: "16:9" }, vid(1920, 1080), {}).warnings.length);
+}
+
 /* ---------- Aucune clé dans le code client ---------- */
 const client = ["kit.tsx", "AppAdEditor.tsx", "BirthdayEditor.tsx", "MusicClipEditor.tsx", "ProductAdEditor.tsx", "CreatorEditor.tsx", "StudioMedia.tsx", "ad-parts.tsx"]
   .map((f) => readFileSync(new URL(`../src/components/studio/${f}`, import.meta.url), "utf8")).join("\n");

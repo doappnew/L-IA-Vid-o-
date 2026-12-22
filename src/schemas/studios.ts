@@ -101,6 +101,7 @@ export type ProductAdPropsT = z.infer<typeof ProductAdProps>;
 /* ---------- Vidéo créateur ---------- */
 export const CreatorProps = z.object({
   ...base,
+  fps: z.union([z.literal(24), z.literal(25), z.literal(30)]).default(30), // cadence de la vidéo d'origine
   durationSec: z.number().positive().max(65),
   video: z.object({ src: z.string() }), // vidéo déjà incrustée sur le décor, avec le son d'origine
   title: z.string().max(60).optional(),
