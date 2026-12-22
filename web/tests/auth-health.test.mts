@@ -30,3 +30,4 @@ await databaseUp(reply(200), 4 + HEALTH_TTL_MS); ok("puis nouvelle lecture", cal
 const cb = read("src/app/auth/callback/route.ts"), gb = read("src/components/GoogleButton.tsx");
 ok("Google : retour public, session créée côté serveur", !PRIVATE.some((x) => "/auth/callback".startsWith(x)) && /exchangeCodeForSession\(code\)/.test(cb) && /\/login\?erreur=google/.test(cb));
 ok("Google : bouton caché tant que le fournisseur n'est pas activé", /external\?\.google === true/.test(gb) && /if \(!enabled\) return null/.test(gb));
+ok("Google : bouton officiel, code à usage unique, secours", /accounts\.google\.com\/gsi\/client/.test(gb) && /nonce: hashed/.test(gb) && /signInWithIdToken\(\{ provider: "google", token: r\.credential, nonce \}\)/.test(gb) && /official === "failed" &&/.test(gb) && !/GOCSPX/.test(gb));

@@ -278,3 +278,5 @@ details.card>summary::-webkit-details-marker{display:none}
 .google .btn{width:100%;min-height:52px;margin:0;background:#fff;color:var(--txt);border:1px solid #747775;font-size:16px}
 .google .mut{font-size:13px;margin:10px 0 0}.auth .google p.mut a{display:inline;min-height:0;text-decoration:underline}
 .or{display:flex;align-items:center;gap:12px;margin:20px 0 4px;color:var(--mut);font-size:14px}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.google-box{display:flex;justify-content:center;min-height:44px;width:100%}.google-box[hidden]{display:none}
+.linkish{border:0;background:none;padding:0 8px;min-height:44px;font:inherit;color:var(--blue);text-decoration:underline;cursor:pointer}
