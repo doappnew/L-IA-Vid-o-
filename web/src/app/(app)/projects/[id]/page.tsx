@@ -14,6 +14,7 @@ import { backgroundCandidates } from "@/lib/background";
 import { Palette } from "@/lib/palette";
 import { DEFAULT_BRAND } from "@/lib/color";
 import { ttsConfigured, ttsModel } from "@/lib/tts";
+import { DeleteProject } from "@/components/DeleteProject";
 import { StudioWorkspace } from "@/components/studio/StudioWorkspace";
 
 export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
@@ -82,6 +83,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         candidates={candidates} brandPrimary={p.brand_primary ?? DEFAULT_BRAND.primary}
         audioUrls={audioUrls} tts={{ configured: ttsConfigured(), model: ttsModel() }} />
       <RenderPanel projectId={id} configured={githubConfigured()} validated={Boolean(storyboard?.validated)} />
+      <DeleteProject projectId={id} name={p.name} />
     </main>
   );
 }

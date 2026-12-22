@@ -5,6 +5,7 @@ import { projectState } from "@/lib/project-state";
 import { Icon } from "@/components/shell/Icon";
 import { HeroCarousel } from "@/components/HeroCarousel";
 import { cardsFor } from "@/lib/hero";
+import { getAccount } from "@/lib/account";
 import { isAdminUser } from "@/lib/admin";
 
 export const metadata = { title: "Accueil · DoneStudio-AI" };
@@ -25,7 +26,7 @@ export default async function Dashboard() {
     : { data: [] };
   const lastRender = new Map<string, { status: string }>();
   for (const r of renders ?? []) if (!lastRender.has(r.project_id)) lastRender.set(r.project_id, r);
-  const cards = cardsFor(isAdminUser(auth.user));
+  const cards = cardsFor(isAdminUser(auth.user), (await getAccount())?.openStudios ?? []);
   const name = (auth.user?.user_metadata?.full_name as string | undefined) ?? auth.user?.email?.split("@")[0] ?? "";
 
   return (

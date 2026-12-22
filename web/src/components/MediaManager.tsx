@@ -1,4 +1,5 @@
 "use client";
+import { uploadError } from "@/lib/upload-error";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -32,7 +33,7 @@ export function MediaManager({ projectId, assets, geminiConfigured }: { projectI
       if (v.error || !v.mime || !v.kind) { errors.push(v.error ?? "Fichier invalide"); continue; }
       const path = `${u.user.id}/${projectId}/${crypto.randomUUID()}-${safeName(file.name)}`;
       const up = await sb.storage.from("media").upload(path, file, { contentType: v.mime, upsert: false });
-      if (up.error) { errors.push(`« ${file.name} » : ${up.error.message}`); continue; }
+      if (up.error) { errors.push(`« ${file.name} » : ${uploadError(up.error.message)}`); continue; }
       const kind: Kind = asLogo && v.kind === "image" ? "logo" : v.kind;
       const ins = await sb.from("assets").insert({
         project_id: projectId, kind, storage_path: path, filename: file.name,

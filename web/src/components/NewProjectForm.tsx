@@ -9,12 +9,12 @@ import { StudioPicker } from "@/components/StudioPicker";
 
 const FORMAT_LABEL: Record<string, string> = { "9:16": "Vertical 9:16 (téléphone, réseaux sociaux)", "16:9": "Horizontal 16:9 (ordinateur, YouTube)", "1:1": "Carré 1:1" };
 
-export function NewProjectForm({ isAdmin, initialStudio }: { isAdmin: boolean; initialStudio?: string }) {
+export function NewProjectForm({ isAdmin, open = [], initialStudio }: { isAdmin: boolean; open?: readonly string[]; initialStudio?: string }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [brand, setBrand] = useState(false);
-  const first = STUDIOS.find((s) => s.id === initialStudio && openTo(s, isAdmin))?.id ?? DEFAULT_STUDIO;
+  const first = STUDIOS.find((s) => s.id === initialStudio && openTo(s, isAdmin, open))?.id ?? DEFAULT_STUDIO;
   const [studio, setStudio] = useState<StudioId>(first);
   const st = studioOf(studio);
 
@@ -36,7 +36,7 @@ export function NewProjectForm({ isAdmin, initialStudio }: { isAdmin: boolean; i
       <main className="wrap">
         <h1>Nouveau projet</h1>
         <form onSubmit={submitStudio} className="card">
-          <StudioPicker isAdmin={isAdmin} value={studio} onChange={setStudio} />
+          <StudioPicker isAdmin={isAdmin} open={open} value={studio} onChange={setStudio} />
           <label htmlFor="name">Nom du projet</label>
           <input id="name" name="name" required maxLength={120} placeholder={studio === "birthday" ? "Les 30 ans de Camille" : "Mon projet"} />
           <fieldset style={{ border: 0, padding: 0, margin: "12px 0 0" }}>
@@ -90,7 +90,7 @@ export function NewProjectForm({ isAdmin, initialStudio }: { isAdmin: boolean; i
     <main className="wrap">
       <h1>Nouveau projet</h1>
       <form onSubmit={submit} className="card">
-        <StudioPicker isAdmin={isAdmin} value={studio} onChange={setStudio} />
+        <StudioPicker isAdmin={isAdmin} open={open} value={studio} onChange={setStudio} />
         <label htmlFor="name">Nom du projet</label>
         <input id="name" name="name" required maxLength={120} placeholder="Mon application éducative" />
         <label htmlFor="description">Description de l'application</label>

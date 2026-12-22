@@ -1,6 +1,7 @@
 "use client";
 // Import des médias d'un projet de studio : envoi dans le stockage privé, puis mesure côté serveur
 // (durée, taille, son) avec application des limites. Un fichier refusé est supprimé.
+import { uploadError } from "@/lib/upload-error";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -34,7 +35,7 @@ export function StudioMedia({ projectId, assets, accept, hint, title = "Médias"
       if (!accept.includes(v.kind)) { errors.push(`« ${file.name} » : type de fichier non utilisé par ce studio.`); continue; }
       const path = `${u.user.id}/${projectId}/${crypto.randomUUID()}-${safeName(file.name)}`;
       const up = await sb.storage.from("media").upload(path, file, { contentType: v.mime, upsert: false });
-      if (up.error) { errors.push(`« ${file.name} » : ${up.error.message}`); continue; }
+      if (up.error) { errors.push(`« ${file.name} » : ${uploadError(up.error.message)}`); continue; }
       const ins = await sb.from("assets").insert({ project_id: projectId, kind: v.kind, storage_path: path, filename: file.name, mime_type: v.mime, size_bytes: file.size, position: pos++ }).select("id").single();
       if (ins.error || !ins.data) { await sb.storage.from("media").remove([path]); errors.push(`« ${file.name} » : ${ins.error?.message ?? "enregistrement impossible"}`); continue; }
       setBusy(`Vérification ${i + 1}/${files.length} : ${file.name}`);

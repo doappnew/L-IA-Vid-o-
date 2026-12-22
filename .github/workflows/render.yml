@@ -68,6 +68,6 @@ jobs:
           PROJECT_ID: ${{ inputs.project_id }}
         run: |
           [[ "$RENDER_ID" =~ ^[0-9a-fA-F-]{36}$ && "$PROJECT_ID" =~ ^[0-9a-fA-F-]{36}$ ]] || exit 0
-          curl -sS -X PATCH "${SUPABASE_URL%/}/rest/v1/renders?id=eq.${RENDER_ID}&project_id=eq.${PROJECT_ID}&status=neq.failed" \
+          curl -g -sS -X PATCH "${SUPABASE_URL%/}/rest/v1/renders?id=eq.${RENDER_ID}&project_id=eq.${PROJECT_ID}&status=in.(queued,running)" \
             -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "Content-Type: application/json" \
             -d '{"status":"failed","error":"Échec du workflow GitHub : voir l onglet Actions."}' > /dev/null

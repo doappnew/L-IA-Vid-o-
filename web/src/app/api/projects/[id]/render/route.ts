@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { dispatchRender, githubConfigured } from "@/lib/github";
-import { isAdminUser } from "@/lib/admin";
 
 const STALE_MIN = 15; // une demande jamais démarrée après 15 min est signalée
 
@@ -41,27 +40,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const sb = await supabaseServer();
   const { data: auth } = await sb.auth.getUser();
   if (!auth.user) return NextResponse.json({ error: "Non connecté." }, { status: 401 });
-  const { data: project } = await sb.from("projects").select("id,studio").eq("id", id).maybeSingle();
-  if (!project) return NextResponse.json({ error: "Projet introuvable." }, { status: 404 });
-  const studio = project.studio ?? "demo";
-  if (studio !== "demo" && !isAdminUser(auth.user)) return NextResponse.json({ error: "Studio réservé aux administrateurs pour le moment." }, { status: 403 });
-  if (studio === "demo" && kind === "preview") return NextResponse.json({ error: "Aperçu non disponible pour ce studio." }, { status: 400 });
-  const { data: sbRow } = await sb.from("storyboards").select("id").eq("project_id", id).eq("validated", true)
-    .order("version", { ascending: false }).limit(1).maybeSingle();
-  if (!sbRow) return NextResponse.json({ error: studio === "demo" ? "Validez d'abord le storyboard (bouton « Valider le storyboard »)." : "Validez d'abord le montage (bouton « Valider »)." }, { status: 409 });
-  const prev = await latest(sb, id, kind);
-  if (prev && (prev.status === "running" || (prev.status === "queued" && Date.now() - new Date(prev.created_at).getTime() < STALE_MIN * 60_000)))
-    return NextResponse.json({ error: "Un rendu est déjà en cours pour ce projet." }, { status: 409 });
+  const { data: project } = await sb.from("projects").select("studio").eq("id", id).maybeSingle();
+  if (project?.studio === "demo" && kind === "preview") return NextResponse.json({ error: "Aperçu non disponible pour ce studio." }, { status: 400 });
 
-  const { data: row, error } = await sb.from("renders")
-    .insert({ project_id: id, user_id: auth.user.id, storyboard_id: sbRow.id, status: "queued", progress: 0, kind }).select("id").single();
-  if (error || !row) return NextResponse.json({ error: `Enregistrement impossible : ${error?.message ?? "aucune ligne"}` }, { status: 500 });
+  // La base vérifie tout d'un seul bloc : propriétaire, studio ouvert, montage validé, rendu en cours, limite de la formule.
+  const { data, error } = await sb.rpc("start_render", { p_project: id, p_kind: kind });
+  const r = data as { status: number; error?: string; id?: string } | null;
+  if (error || !r) return NextResponse.json({ error: "Demande impossible pour le moment. Réessayez dans un instant." }, { status: 503 });
+  if (!r.id) return NextResponse.json({ error: r.error }, { status: r.status });
   try {
-    await dispatchRender(id, row.id);
+    await dispatchRender(id, r.id);
   } catch (e) {
     const msg = e instanceof Error ? e.message : "échec du lancement";
-    await sb.from("renders").update({ status: "failed", error: msg }).eq("id", row.id);
+    await sb.rpc("cancel_render", { p_render: r.id, p_error: msg }); // la vidéo est recréditée
     return NextResponse.json({ error: msg }, { status: 502 });
   }
-  return NextResponse.json({ renderId: row.id });
+  return NextResponse.json({ renderId: r.id });
 }

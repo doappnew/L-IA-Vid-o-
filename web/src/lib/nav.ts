@@ -7,9 +7,9 @@ export const NAV = [
 ] as const;
 export type NavIcon = (typeof NAV)[number]["icon"];
 
-/** Onglet actif : les pages de projet appartiennent à l'Accueil, /admin au Compte. */
+/** Onglet actif : les pages de projet appartiennent à l'Accueil, /admin et /abonnement au Compte. */
 export function activeTab(path: string): string | null {
   if (path.startsWith("/projects") || path === "/dashboard") return "/dashboard";
-  if (path.startsWith("/admin")) return "/account";
+  if (path.startsWith("/admin") || path.startsWith("/abonnement")) return "/account";
   return NAV.find((n) => path === n.href || path.startsWith(n.href + "/"))?.href ?? null;
 }

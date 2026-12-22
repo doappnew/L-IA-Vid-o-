@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { takeQuota } from "@/lib/account";
 import { z } from "zod";
 import { loadStudioProject } from "@/lib/studio-access";
 import { PROVIDERS, bgConfig, pickProvider, trustedOutput, type ProviderId } from "@/lib/bg-removal";
@@ -76,6 +77,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (busy?.length) return NextResponse.json({ error: "Une suppression d'arrière-plan est déjà en cours pour ce projet." }, { status: 409 });
   const { data: signed } = await l.sb.storage.from("media").createSignedUrl(src.storage_path, 7200);
   if (!signed?.signedUrl) return NextResponse.json({ error: "Lien de la vidéo indisponible." }, { status: 500 });
+  const limit = await takeQuota(l.sb, "bg", id);
+  if (limit) return limit;
   const { data: job, error } = await l.sb.from("media_jobs").insert({
     project_id: id, asset_id: src.id, kind: "bg_removal", provider: p.id, status: "queued",
     duration_sec: src.durationSec, cost_estimate_usd: p.estimateUsd(src.durationSec), source_path: src.storage_path,

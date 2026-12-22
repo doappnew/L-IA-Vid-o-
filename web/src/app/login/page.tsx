@@ -42,6 +42,10 @@ export default function Login() {
         <input id="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         <label htmlFor="pw">Mot de passe (8 caractères minimum)</label>
         <input id="pw" type="password" required minLength={8} autoComplete={mode === "in" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} />
+        {mode === "up" && (
+          <label className="check"><input type="checkbox" required />
+            <span>J'accepte les <Link href="/conditions" target="_blank">conditions d'utilisation</Link> et la <Link href="/confidentialite" target="_blank">politique de confidentialité</Link>.</span></label>
+        )}
         <button className="btn" disabled={busy}>{busy ? "Patientez…" : mode === "in" ? "Se connecter" : "Créer mon compte"}</button>
         {error && <p className="err">{error}</p>}
         {info && <p className="okm">{info}</p>}

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { takeQuota } from "@/lib/account";
 import { z } from "zod";
 import { geminiConfigured } from "@/lib/gemini";
 import { chooseBackground } from "@/lib/scenarist";
@@ -18,6 +19,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!body.success) return NextResponse.json({ error: "Données invalides." }, { status: 400 });
   const l = await loadProject(id, true);
   if ("error" in l) return l.error;
+  const limit = await takeQuota(l.sb, "ai", id);
+  if (limit) return limit;
 
   const { data: row } = await l.sb.from("storyboards").select("id,content")
     .eq("id", body.data.storyboardId).eq("project_id", id).maybeSingle();

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { takeQuota } from "@/lib/account";
 import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase/server";
 import { StoryboardDoc } from "@/lib/storyboard";
@@ -30,6 +31,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const doc = StoryboardDoc.safeParse(row.content);
   if (!doc.success) return NextResponse.json({ error: "Storyboard illisible : régénérez-le." }, { status: 409 });
 
+  const limit = await takeQuota(sb, "ai", id);
+  if (limit) return limit;
   const { audio, errors } = await generateVoices({
     scenes: doc.data.scenes, only: body.data.sceneId, force: body.data.force, settings: body.data.settings, language: project.language,
     userId: auth.user.id, projectId: id, model: ttsModel(), synth: synthesize, tighten: tightenVoice, verify: verifyVoice,

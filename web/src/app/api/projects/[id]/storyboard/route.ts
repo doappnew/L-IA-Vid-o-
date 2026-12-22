@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { takeQuota } from "@/lib/account";
 import { z } from "zod";
 import { geminiConfigured } from "@/lib/gemini";
 import { writeStoryboard } from "@/lib/scenarist";
@@ -19,6 +20,8 @@ export async function POST(_req: Request, { params }: Ctx) {
   if (!l.screens.length)
     return NextResponse.json({ error: "Aucune capture analysée. Lancez d'abord l'analyse IA de vos captures." }, { status: 400 });
 
+  const limit = await takeQuota(l.sb, "ai", id);
+  if (limit) return limit;
   let content;
   try {
     content = await writeStoryboard(l.project, l.screens, l.candidates);

@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
 import { isAdminUser } from "@/lib/admin";
-import { studioOf } from "@/lib/studios";
+import { openTo, studioOf } from "@/lib/studios";
+import { getAccount } from "@/lib/account";
 import { DOCS, emptyDoc, isStudioDoc } from "@/lib/studio-docs";
 import { ScreenAnalysis } from "@/lib/analysis";
 import { geminiConfigured } from "@/lib/gemini";
 import { ttsConfigured } from "@/lib/tts";
 import { githubConfigured } from "@/lib/github";
 import { RenderPanel } from "@/components/RenderPanel";
+import { DeleteProject } from "@/components/DeleteProject";
 import { StudioMedia } from "./StudioMedia";
 import { AppAdEditor } from "./AppAdEditor";
 import { BirthdayEditor } from "./BirthdayEditor";
@@ -30,12 +32,13 @@ export async function StudioWorkspace({ project }: { project: { id: string; name
   const sb = await supabaseServer();
   const { data: auth } = await sb.auth.getUser();
   const studio = studioOf(project.studio);
-  if (!isAdminUser(auth.user) || !isStudioDoc(project.studio)) {
+  const opened = (await getAccount())?.openStudios ?? [];
+  if (!openTo(studio, isAdminUser(auth.user), opened) || !isStudioDoc(project.studio)) {
     return (
       <main className="wrap">
         <Link className="mut" href="/dashboard">← Accueil</Link>
         <h1>{project.name}</h1>
-        <div className="card notice"><p>Le studio « {studio.label} » est réservé aux administrateurs pour le moment. Il sera bientôt disponible pour tous.</p></div>
+        <div className="card notice"><p>Le studio « {studio.label} » n'est pas encore ouvert. Il sera bientôt disponible pour tous.</p></div>
       </main>
     );
   }
@@ -66,7 +69,7 @@ export async function StudioWorkspace({ project }: { project: { id: string; name
   return (
     <main className="wrap">
       <Link className="mut" href="/dashboard">← Accueil</Link>
-      <div className="studio-head"><h1 style={{ margin: "6px 0" }}>{project.name}</h1><span className="badge">{studio.label}</span><span className="badge">Administrateurs</span></div>
+      <div className="studio-head"><h1 style={{ margin: "6px 0" }}>{project.name}</h1><span className="badge">{studio.label}</span>{!opened.includes(studio.id) && <span className="badge">Administrateurs</span>}</div>
       <StudioMedia projectId={project.id} assets={assets} accept={MEDIA[project.studio].accept} hint={MEDIA[project.studio].hint}
         analyze={project.studio === "app_ad" ? { configured: geminiConfigured(), pending } : undefined} />
       {project.studio === "app_ad" && <AppAdEditor {...common} ai={geminiConfigured()} tts={ttsConfigured()} audioUrls={audioUrls} />}
@@ -76,6 +79,7 @@ export async function StudioWorkspace({ project }: { project: { id: string; name
       {project.studio === "creator" && <CreatorEditor {...common} ai={geminiConfigured()} />}
       <RenderPanel projectId={project.id} configured={githubConfigured()} validated={validated} preview
         title="Aperçu et vidéo finale" notReady="Validez le montage (bouton « Valider le montage ») avant l'aperçu ou la vidéo." />
+      <DeleteProject projectId={project.id} name={project.name} />
     </main>
   );
 }

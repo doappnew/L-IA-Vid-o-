@@ -21,6 +21,7 @@ async function rest(q, init = {}) {
   return r.json();
 }
 async function download(p) {
+  if (!String(p).startsWith(`${project.user_id}/`)) throw new Error("Fichier hors du compte du projet."); // la clé de service lit tout : on limite au propriétaire
   const r = await fetch(`${URL_}/storage/v1/object/media/${p.split("/").map(encodeURIComponent).join("/")}`, { headers: H });
   if (!r.ok) throw new Error(`Téléchargement impossible (${r.status}) : ${p}`);
   return Buffer.from(await r.arrayBuffer());
@@ -100,8 +101,9 @@ let render;
 if (PREVIEW) render = { id: "apercu" };
 else if (RENDER_ID) {
   if (!/^[0-9a-f-]{36}$/i.test(RENDER_ID)) { console.error("ID de rendu invalide."); process.exit(1); }
-  [render] = await rest(`renders?id=eq.${RENDER_ID}&project_id=eq.${PROJECT}`, { method: "PATCH", body: JSON.stringify({ status: "running", progress: 0, storyboard_id: sbRow.id, error: null }) });
-  if (!render) { console.error("Demande de rendu introuvable pour ce projet."); process.exit(1); }
+  // Seule une demande encore en attente démarre : une demande annulée (et recréditée) est ignorée.
+  [render] = await rest(`renders?id=eq.${RENDER_ID}&project_id=eq.${PROJECT}&status=eq.queued`, { method: "PATCH", body: JSON.stringify({ status: "running", progress: 0, storyboard_id: sbRow.id, error: null }) });
+  if (!render) { console.error("Demande de rendu introuvable, déjà traitée ou annulée : relancez-la depuis le site."); process.exit(1); }
 } else {
   [render] = await rest("renders", { method: "POST", body: JSON.stringify({ project_id: PROJECT, user_id: project.user_id, storyboard_id: sbRow.id, status: "running", progress: 0 }) });
 }

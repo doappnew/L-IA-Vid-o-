@@ -10,7 +10,7 @@ export type Studio = {
   id: StudioId; label: string; description: string;
   /** true seulement quand le studio fonctionne de bout en bout. */
   available: boolean;
-  /** Réservé aux administrateurs (tant que l'abonnement et les quotas n'existent pas). */
+  /** Fermé par défaut : l'administrateur l'ouvre au public dans /admin. */
   adminOnly: boolean;
   format: Format;
   formats: readonly Format[];
@@ -31,10 +31,10 @@ export const SOON_LABEL = "Bientôt disponible";
 export const studioOf = (id: string | null | undefined): Studio =>
   STUDIOS.find((s) => s.id === id) ?? STUDIOS.find((s) => s.id === DEFAULT_STUDIO)!;
 
-/** Studio utilisable par cette personne : disponible, et administrateur si le studio leur est réservé. */
-export const openTo = (s: Studio, isAdmin: boolean) => s.available && (!s.adminOnly || isAdmin);
+/** Studio utilisable par cette personne : ouvert à tous (demo, ou ouvert dans l'espace administrateur), sinon administrateurs seulement. */
+export const openTo = (s: Studio, isAdmin: boolean, open: readonly string[] = []) => s.available && (!s.adminOnly || isAdmin || open.includes(s.id));
 /** Studio visible comme « Bientôt » pour cette personne. */
-export const soonFor = (s: Studio, isAdmin: boolean) => !openTo(s, isAdmin);
+export const soonFor = (s: Studio, isAdmin: boolean, open: readonly string[] = []) => !openTo(s, isAdmin, open);
 
 /** Accepte seulement un studio disponible (les « bientôt disponible » sont refusés). */
 export const StudioChoice = z.enum(STUDIO_IDS).refine((id) => studioOf(id).available, "Ce studio sera bientôt disponible.");

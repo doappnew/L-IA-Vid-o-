@@ -1,20 +1,22 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "./supabase/server";
 import { isAdminUser } from "./admin";
+import { getAccount } from "./account";
 import { isStudioDoc, type StudioDocId } from "./studio-docs";
 
 /**
  * Accès à un projet de studio depuis une route API : connecté, propriétaire (RLS),
- * et administrateur tant que l'abonnement et les quotas n'existent pas.
+ * et studio ouvert à cette personne (les limites de la formule sont comptées par takeQuota et start_render).
  */
 export async function loadStudioProject(id: string, only?: StudioDocId[]) {
   const sb = await supabaseServer();
   const { data: auth } = await sb.auth.getUser();
   if (!auth.user) return { error: NextResponse.json({ error: "Non connecté." }, { status: 401 }) } as const;
-  if (!isAdminUser(auth.user)) return { error: NextResponse.json({ error: "Studio réservé aux administrateurs pour le moment." }, { status: 403 }) } as const;
   const { data: project } = await sb.from("projects").select("id,name,description,objective,prompt,language,studio,format,user_id").eq("id", id).maybeSingle();
   if (!project) return { error: NextResponse.json({ error: "Projet introuvable." }, { status: 404 }) } as const;
   const studio = project.studio as string;
+  if (!openTo(studioOf(studio), isAdminUser(auth.user), (await getAccount())?.openStudios ?? []))
+    return { error: NextResponse.json({ error: "Ce studio sera bientôt disponible." }, { status: 403 }) } as const;
   if (!isStudioDoc(studio) || (only && !only.includes(studio)))
     return { error: NextResponse.json({ error: "Action non disponible pour ce studio." }, { status: 400 }) } as const;
   return { sb, user: auth.user, project: { ...project, studio: studio as StudioDocId } } as const;
@@ -28,7 +30,7 @@ export async function latestDoc(sb: Awaited<ReturnType<typeof supabaseServer>>, 
 }
 
 import { checkDoc, DOCS, projectDuration, type AssetInfo, type StudioDoc } from "./studio-docs";
-import { studioOf } from "./studios";
+import { openTo, studioOf } from "./studios";
 type SB = Awaited<ReturnType<typeof supabaseServer>>;
 
 /** Médias du projet avec leurs mesures serveur (assets.meta) et analyses. */

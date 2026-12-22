@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { takeQuota } from "@/lib/account";
 import { z } from "zod";
 import { loadStudioProject, loadAssets } from "@/lib/studio-access";
 import { geminiConfigured, QuotaError } from "@/lib/gemini";
@@ -22,6 +23,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const l = await loadStudioProject(id, ["app_ad", "product_ad"]);
   if ("error" in l) return l.error;
   if (!geminiConfigured()) return NextResponse.json({ error: "IA non configurée : GEMINI_API_KEY absente côté serveur (variable Render)." }, { status: 503 });
+  const limit = await takeQuota(l.sb, "ai", id);
+  if (limit) return limit;
   const assets = await loadAssets(l.sb, id);
   try {
     if (l.project.studio === "app_ad") {

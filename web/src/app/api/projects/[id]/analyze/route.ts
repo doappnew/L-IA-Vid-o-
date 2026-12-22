@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { takeQuota } from "@/lib/account";
 import { supabaseServer } from "@/lib/supabase/server";
 import { analyzeImage, geminiConfigured } from "@/lib/gemini";
 import { sniffMime } from "@/lib/files";
@@ -22,6 +23,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   const { data: assets } = await sb.from("assets").select("id,filename,storage_path").eq("project_id", id).eq("kind", "image").order("position");
   if (!assets?.length) return NextResponse.json({ error: "Aucune capture à analyser." }, { status: 400 });
 
+  const limit = await takeQuota(sb, "ai", id);
+  if (limit) return limit;
   await sb.from("projects").update({ status: "analyzing" }).eq("id", id);
   let analyzed = 0;
   const failures: string[] = [];

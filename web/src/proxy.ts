@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 /** Pages privées (toutes dans la coque d'application). */
-export const PRIVATE = ["/dashboard", "/projects", "/admin", "/studios", "/videos", "/account"];
+export const PRIVATE = ["/dashboard", "/projects", "/admin", "/studios", "/videos", "/account", "/abonnement"];
 
 // Rafraîchit la session et protège les pages privées.
 export async function proxy(req: NextRequest) {

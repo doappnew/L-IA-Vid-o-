@@ -35,20 +35,20 @@ export const SLIDES: readonly Slide[] = [
   { file: "13-equipe-montage", studio: "all", title: "À vous de créer", text: "Choisissez un studio et lancez votre première vidéo.", size: [588, 330] },
 ];
 
-function primaryFor(studio: Slide["studio"], isAdmin: boolean): HeroCard["primary"] {
+function primaryFor(studio: Slide["studio"], isAdmin: boolean, open: readonly string[]): HeroCard["primary"] {
   if (studio === "all") return { label: "Voir les studios", href: "/studios", available: true };
   const s = STUDIOS.find((x) => x.id === studio)!;
-  return openTo(s, isAdmin)
+  return openTo(s, isAdmin, open)
     ? { label: "Démarrer", href: `/projects/new?studio=${s.id}`, available: true }
     : { label: "Bientôt", href: `/studios#${s.id}`, available: false };
 }
 
 /** Les 13 diapositives : « Démarrer » si le studio est ouvert à cette personne, sinon « Bientôt ». */
-export const cardsFor = (isAdmin: boolean): HeroCard[] => SLIDES.map((s): HeroCard => ({
+export const cardsFor = (isAdmin: boolean, open: readonly string[] = []): HeroCard[] => SLIDES.map((s): HeroCard => ({
   id: s.file, title: s.title, text: s.text,
   image: `${HERO_MEDIA.dir}/${s.file}.webp`, backdrop: `${HERO_MEDIA.dir}/${s.file}-fond.webp`,
   width: s.size[0], height: s.size[1],
-  primary: primaryFor(s.studio, isAdmin),
+  primary: primaryFor(s.studio, isAdmin, open),
   secondary: [
     s.studio === "all" ? { label: "Nouveau projet", href: "/projects/new" } : { label: "En savoir plus", href: `/studios#${s.studio}` },
     { label: "Mes projets", href: PROJECTS_ANCHOR },

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { takeQuota } from "@/lib/account";
 import { z } from "zod";
 import { loadStudioProject, latestDoc, saveDoc } from "@/lib/studio-access";
 import { synthesize, ttsConfigured, ttsModel } from "@/lib/tts";
@@ -22,6 +23,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const parsed = (l.project.studio === "app_ad" ? AppAdDoc : ProductAdDoc).safeParse(row?.content);
   if (!row || !parsed.success) return NextResponse.json({ error: "Enregistrez d'abord vos scènes." }, { status: 409 });
   const doc = parsed.data;
+  const limit = await takeQuota(l.sb, "ai", id);
+  if (limit) return limit;
   const { audio, errors } = await generateVoices({
     scenes: doc.scenes, only: body.data.sceneId, force: body.data.force, settings: body.data.settings, language: l.project.language ?? "fr",
     userId: l.user.id, projectId: id, model: ttsModel(), synth: synthesize, tighten: tightenVoice, verify: verifyVoice,

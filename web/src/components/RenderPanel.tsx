@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 type R = { id: string; status: "queued" | "running" | "done" | "failed"; progress: number; error: string | null; created_at: string; stale?: boolean };
@@ -66,7 +67,7 @@ export function RenderPanel({ projectId, configured, validated, preview = false,
           {prev.status === "done" && prevUrl && <video src={prevUrl} controls playsInline preload="metadata" style={{ width: "100%", maxHeight: 420, borderRadius: 12, background: "#000" }} />}
         </div>
       )}
-      {err && <p className="err" role="alert">{err}</p>}
+      {err && <p className="err" role="alert">{err}{err.startsWith("Limite atteinte") && <> <Link href="/abonnement">Voir les formules</Link></>}</p>}
       {render && (
         <div style={{ marginTop: 12 }}>
           <p className={render.status === "failed" ? "err" : "mut"}>

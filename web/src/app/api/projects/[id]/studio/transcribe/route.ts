@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { takeQuota } from "@/lib/account";
 import { z } from "zod";
 import { loadStudioProject } from "@/lib/studio-access";
 import { geminiConfigured, QuotaError } from "@/lib/gemini";
@@ -22,6 +23,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!a || a.kind !== "video" || !dur) return NextResponse.json({ error: "Vidéo introuvable ou non mesurée." }, { status: 404 });
   const { data: s } = await l.sb.storage.from("media").createSignedUrl(a.storage_path, 900);
   if (!s?.signedUrl) return NextResponse.json({ error: "Lien de la vidéo indisponible." }, { status: 500 });
+  const limit = await takeQuota(l.sb, "ai", id);
+  if (limit) return limit;
   try {
     const wav = await extractWav(s.signedUrl, CREATOR_MAX_SEC + 1);
     const cues = await transcribeTimed(wav, dur);
