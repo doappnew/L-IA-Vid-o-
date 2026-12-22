@@ -32,6 +32,7 @@ export function CreatorEditor({ projectId, initial, validated, assets, formats, 
     <>
       <div className="card">
         <h2>1. Votre vidéo</h2>
+        <p className="card notice"><strong>Une personne doit être visible à l'image.</strong> Ce studio garde la personne et remplace tout le reste. Pour une vidéo sans personne (écran, produit, logo), choisissez « Publicité produit ».</p>
         <p className="mut">Une vidéo où vous parlez, {CREATOR_MAX_SEC} s maximum, avec le son. Le son et la voix d'origine sont conservés. Pour un bon résultat : filmez-vous de face, bien éclairé, téléphone posé.</p>
         <select value={doc.sourceAssetId ?? ""} aria-label="Vidéo source" onChange={(e) => update({ sourceAssetId: e.target.value || null })}>
           <option value="">{videos.length ? "Choisir la vidéo…" : "Aucune vidéo importée"}</option>

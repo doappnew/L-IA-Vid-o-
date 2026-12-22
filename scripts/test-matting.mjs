@@ -9,6 +9,6 @@ try {
   await createMask({ source: "/tmp/mire.mp4", out: "/tmp/masque.mp4", durationSec: 1, cacheDir: "/tmp/modeles" });
   console.error("ÉCHEC : une mire a été prise pour une personne."); process.exit(1);
 } catch (e) {
-  if (!/Aucune personne/.test(e.message)) { console.error("ÉCHEC :", e.message); process.exit(1); }
+  if (!/Aucune personne visible/.test(e.message)) { console.error("ÉCHEC :", e.message); process.exit(1); }
   console.log("OK : modèle chargé, vidéo sans personne refusée.");
 }

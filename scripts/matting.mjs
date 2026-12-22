@@ -60,7 +60,7 @@ export async function createMask({ source, out, durationSec, cacheDir, onProgres
     rec = [r.r1o, r.r2o, r.r3o, r.r4o];
     const a = r.pha.data, g = Buffer.allocUnsafe(N); let sum = 0;
     for (let i = 0; i < N; i++) { g[i] = Math.min(255, Math.max(0, ((a[i] - 0.1) / 0.85) * 255 + 0.5)); sum += a[i]; } // contours légèrement resserrés : moins de reflets de l'ancien fond
-    if (sum / N > 0.01) seen++;
+    if (sum / N > 0.03) seen++; // au moins 3 % de l'image : une personne, pas seulement des mains
     if (!enc.stdin.write(g)) await Promise.race([new Promise((res) => enc.stdin.once("drain", res)), encoded]);
     onProgress(Math.min(1, ++frames / total));
   }
@@ -73,6 +73,6 @@ export async function createMask({ source, out, durationSec, cacheDir, onProgres
   }
   enc.stdin.end(); await encoded;
   if (!frames) throw new Error("Vidéo source illisible.");
-  if (seen < frames * 0.2) throw new Error("Aucune personne n'a été reconnue dans la vidéo. Filmez-vous de face, bien éclairé.");
+  if (seen < frames * 0.6) throw new Error("Aucune personne visible pendant la plus grande partie de la vidéo. Ce studio garde la personne filmée et remplace tout le reste : utilisez une vidéo où quelqu'un parle face à la caméra.");
   return { frames, width: W, height: H };
 }

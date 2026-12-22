@@ -18,9 +18,9 @@ export const Creator: React.FC<CreatorPropsT> = (props) => {
     <AbsoluteFill style={{ background: "#000", fontFamily: "Inter, sans-serif" }}>
       <OffthreadVideo src={src(props.video.src)} volume={1} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
       {props.title && (
-        <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: (vertical ? 420 : 190) * u, opacity: titleOpacity }}>
-          <div style={{ background: p.bg1 + "dd", borderRadius: 22 * u, padding: `${16 * u}px ${34 * u}px`, borderBottom: `${6 * u}px solid ${p.accent}` }}>
-            <AnimatedText text={props.title} style={{ color: p.text, fontSize: (vertical ? 64 : 60) * u, fontWeight: 900 }} />
+        <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: (vertical ? 540 : 300) * u, opacity: titleOpacity }}>
+          <div style={{ background: p.bg1 + "dd", borderRadius: 22 * u, padding: `${16 * u}px ${34 * u}px`, maxWidth: "86%", textAlign: "center", borderBottom: `${6 * u}px solid ${p.accent}` }}>
+            <AnimatedText text={props.title} style={{ color: p.text, fontSize: (vertical ? 64 : 60) * u, fontWeight: 900, lineHeight: 1.12 }} />
           </div>
         </AbsoluteFill>
       )}
