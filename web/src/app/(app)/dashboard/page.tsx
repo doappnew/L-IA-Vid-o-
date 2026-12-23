@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/session";
 import { studioOf } from "@/lib/studios";
 import { projectState } from "@/lib/project-state";
 import { Icon } from "@/components/shell/Icon";
@@ -17,17 +18,14 @@ function greeting(d = new Date()) {
 
 export default async function Dashboard() {
   const sb = await supabaseServer();
-  const { data: auth } = await sb.auth.getUser();
-  const { data: projects, error } = await sb
-    .from("projects").select("id,name,status,duration_sec,created_at,studio").order("created_at", { ascending: false });
-  const ids = (projects ?? []).map((p) => p.id);
-  const { data: renders } = ids.length
-    ? await sb.from("renders").select("project_id,status,created_at").eq("kind", "final").in("project_id", ids).order("created_at", { ascending: false })
-    : { data: [] };
+  // Tout est demandé en même temps ; les règles de la base ne renvoient que les lignes de la personne connectée.
+  const [user, acc, { data: projects, error }, { data: renders }] = await Promise.all([currentUser(), getAccount(),
+    sb.from("projects").select("id,name,status,duration_sec,created_at,studio").order("created_at", { ascending: false }),
+    sb.from("renders").select("project_id,status,created_at").eq("kind", "final").order("created_at", { ascending: false })]);
   const lastRender = new Map<string, { status: string }>();
   for (const r of renders ?? []) if (!lastRender.has(r.project_id)) lastRender.set(r.project_id, r);
-  const cards = cardsFor(isAdminUser(auth.user), (await getAccount())?.openStudios ?? []);
-  const name = (auth.user?.user_metadata?.full_name as string | undefined) ?? auth.user?.email?.split("@")[0] ?? "";
+  const cards = cardsFor(isAdminUser(user), acc?.openStudios ?? []);
+  const name = (user?.user_metadata?.full_name as string | undefined) ?? user?.email?.split("@")[0] ?? "";
 
   return (
     <main className="page">

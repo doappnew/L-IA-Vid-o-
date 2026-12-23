@@ -65,6 +65,13 @@ ok("sw : page Hors ligne précachée", /const OFFLINE = "\/offline.html"/.test(s
 const re = new RegExp(`^${config.matcher[0]}$`);
 ok("proxy : sw.js, manifeste, icônes, hors ligne et santé hors authentification", ["/sw.js", "/manifest.webmanifest", "/icon-192.png", "/offline.html", "/api/health"].every((p) => !re.test(p)));
 ok("proxy : pages et API protégées", ["/dashboard", "/videos", "/account", "/studios", "/projects/1", "/api/projects/1/render"].every((p) => re.test(p)));
+{
+  const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+  ok("rapidité : page d'attente immédiate pour toutes les pages privées", ["", "dashboard/", "videos/", "studios/", "projects/[id]/"].every((d) => /Skeleton/.test(src(`app/(app)/${d}loading.tsx`))));
+  ok("sécurité : la mise en page privée vérifie vraiment la connexion", /currentUser\(\)/.test(src("app/(app)/layout.tsx")) && /if \(!user\) redirect\("\/login"\)/.test(src("app/(app)/layout.tsx")) && /auth\.getUser\(\)/.test(src("lib/session.ts")));
+  ok("déconnexion : pages privées retirées de la mémoire", /location\.replace\("\/login"\)/.test(src("components/shell/SignOut.tsx")));
+  ok("proxy : décors, modèles et musiques servis sans vérification de session", ["/decors/neon.jpg", "/cadrage/image.onnx", "/selfie/selfie_segmentation.js", "/music/elan.mp3"].every((p) => !re.test(p)));
+}
 ok("proxy : nouvelles pages privées", ["/studios", "/videos", "/account"].every((p) => PRIVATE.includes(p)));
 
 // Pages existantes intégrées dans la coque, pas de page vitrine

@@ -34,8 +34,8 @@ export default async function Videos({ searchParams }: { searchParams: Promise<{
   // Fichier effacé par son propriétaire : la vidéo n'est plus listée (en cas de panne du stockage, tout reste affiché).
   const kept = finished.map((r, i) => ({ r, url: links?.data?.[i]?.signedUrl ?? null })).filter((x) => x.url || !links?.data).slice(0, 40);
   const done = kept.map((x) => x.r), play = kept.map((x) => ({ signedUrl: x.url }));
-  const dl = await Promise.all(done.map((r) => sb.storage.from("media")
-    .createSignedUrl(r.output_path!, 3600, { download: `${(r.projects?.name ?? "video").replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 40)}.mp4` })));
+  // Même lien signé, avec le nom du fichier à télécharger : une seule demande au stockage pour toutes les vidéos.
+  const dl = kept.map(({ r, url }) => url && `${url}&download=${encodeURIComponent(`${(r.projects?.name ?? "video").replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 40)}.mp4`)}`);
 
   return (
     <main className="page">
@@ -60,7 +60,7 @@ export default async function Videos({ searchParams }: { searchParams: Promise<{
               <span className="state s-done">{renderLabel(r.status)}</span>
             </div>
             <div className="video-actions">
-              {dl[i]?.data?.signedUrl && <a className="btn small" href={dl[i].data!.signedUrl}><Icon name="download" size={18} /> Télécharger</a>}
+              {dl[i] && <a className="btn small" href={dl[i]}><Icon name="download" size={18} /> Télécharger</a>}
               <Link className="btn small ghost" href={`/projects/${r.project_id}`}>Ouvrir le projet</Link>
             </div>
             <DeleteVideo id={r.id} />

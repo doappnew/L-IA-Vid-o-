@@ -22,8 +22,8 @@ const includes = (p: Plan) => [
 
 export default async function Subscription({ searchParams }: { searchParams: Promise<{ envoye?: string; erreur?: string }> }) {
   const q = await searchParams;
-  const [acc, settings] = await Promise.all([getAccount(), getSettings()]);
-  const { data } = await (await supabaseServer()).from("plans").select("*").neq("price_label", "").order("position");
+  const sb = await supabaseServer();
+  const [acc, settings, { data }] = await Promise.all([getAccount(), getSettings(), sb.from("plans").select("*").neq("price_label", "").order("position")]);
   const plans = (data ?? []) as Plan[];
   const paid = plans.filter((p) => p.id !== "free");
   return (

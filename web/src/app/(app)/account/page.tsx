@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/session";
 import { isAdminUser } from "@/lib/admin";
 import { getAccount } from "@/lib/account";
 import { configStatus } from "@/lib/config";
@@ -10,11 +11,8 @@ export const metadata = { title: "Compte · DoneStudio-AI" };
 
 export default async function Account() {
   const sb = await supabaseServer();
-  const { data } = await sb.auth.getUser();
-  const u = data.user;
-  const { count } = await sb.from("projects").select("id", { count: "exact", head: true });
+  const [u, { count }, acc] = await Promise.all([currentUser(), sb.from("projects").select("id", { count: "exact", head: true }), getAccount()]);
   const c = configStatus();
-  const acc = await getAccount();
   const mark = (b: boolean) => (b ? "✓" : "✕");
   return (
     <main className="page">

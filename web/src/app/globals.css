@@ -306,3 +306,12 @@ details.card>summary::-webkit-details-marker{display:none}
 @media (prefers-reduced-motion:reduce){.placer-dot{animation:none}}
 .placer-row .btn{width:auto;margin:0}.placer-undo{align-items:center}
 .placer-list{border:1px solid var(--line);border-radius:14px;padding:6px 14px 10px;margin:10px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 12px}.placer-list legend{font-weight:700;padding:0 6px}.placer-list label.check{min-height:44px;margin:0}
+
+/* Réaction immédiate au toucher */
+a,button,summary,label,select,input{touch-action:manipulation;-webkit-tap-highlight-color:rgba(41,56,227,.14)}
+.tab:active,.pill:active,.chip:active,.decor:active,.seg button:active,a.card:active{opacity:.65}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sk{border-radius:16px;background:linear-gradient(100deg,#e9ebf5 30%,#f6f7fc 50%,#e9ebf5 70%) 0 0/220% 100%;animation:sk 1.2s linear infinite}
+.sk-title{height:30px;width:52%;margin:10px 0 18px}.sk-media{aspect-ratio:16/10;margin-bottom:16px}.sk-row{height:76px;margin-bottom:12px}
+@keyframes sk{to{background-position:-220% 0}}
+@media (prefers-reduced-motion:reduce){.sk{animation:none}}

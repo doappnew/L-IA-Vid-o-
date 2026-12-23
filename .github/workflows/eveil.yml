@@ -1,9 +1,10 @@
 name: Éveil du site et de la base
 
-# Appelle la page de santé 4 fois par jour : la base Supabase gratuite n'est plus mise en pause faute d'activité.
+# Appelle la page de santé toutes les 10 minutes de 5 h à minuit : le serveur gratuit s'endort après 15 minutes sans visite
+# et mettait alors près d'une minute à s'ouvrir. La base Supabase gratuite n'est plus mise en pause non plus.
 on:
   schedule:
-    - cron: "17 */6 * * *"
+    - cron: "3/10 4-22 * * *"
   workflow_dispatch:
 
 permissions: {}

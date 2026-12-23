@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { currentUser } from "@/lib/session";
 import { supabaseServer } from "@/lib/supabase/server";
 import { isAdminUser } from "@/lib/admin";
 import { openTo, studioOf } from "@/lib/studios";
@@ -30,10 +31,12 @@ const MEDIA: Record<string, { accept: Kind[]; hint: string }> = {
 /** Espace de travail d'un projet de studio : import, éditeur, aperçu, rendu, suivi, téléchargement. */
 export async function StudioWorkspace({ project }: { project: { id: string; name: string; studio: string; format: string } }) {
   const sb = await supabaseServer();
-  const { data: auth } = await sb.auth.getUser();
   const studio = studioOf(project.studio);
-  const opened = (await getAccount())?.openStudios ?? [];
-  if (!openTo(studio, isAdminUser(auth.user), opened) || !isStudioDoc(project.studio)) {
+  const [user, acc, { data: rows }, { data: row }] = await Promise.all([currentUser(), getAccount(),
+    sb.from("assets").select("id,kind,filename,storage_path,meta,analysis,position").eq("project_id", project.id).order("position"),
+    sb.from("storyboards").select("id,validated,content").eq("project_id", project.id).order("version", { ascending: false }).limit(1).maybeSingle()]);
+  const opened = acc?.openStudios ?? [];
+  if (!openTo(studio, isAdminUser(user), opened) || !isStudioDoc(project.studio)) {
     return (
       <main className="wrap">
         <Link className="mut" href="/dashboard">← Accueil</Link>
@@ -42,7 +45,6 @@ export async function StudioWorkspace({ project }: { project: { id: string; name
       </main>
     );
   }
-  const { data: rows } = await sb.from("assets").select("id,kind,filename,storage_path,meta,analysis,position").eq("project_id", project.id).order("position");
   const list = rows ?? [];
   const signed = list.length ? (await sb.storage.from("media").createSignedUrls(list.map((a) => a.storage_path), 3600)).data ?? [] : [];
   const assets: StudioAsset[] = list.map((a, i) => {
@@ -50,8 +52,6 @@ export async function StudioWorkspace({ project }: { project: { id: string; name
     return { id: a.id, kind: a.kind, filename: a.filename, url: signed[i]?.signedUrl ?? null, meta: a.meta ?? null,
       ...(an.success ? { features: an.data.features, elements: an.data.uiElements.map((e) => e.label) } : {}) };
   });
-  const { data: row } = await sb.from("storyboards").select("id,validated,content").eq("project_id", project.id)
-    .order("version", { ascending: false }).limit(1).maybeSingle();
   const schema = DOCS[project.studio];
   const raw = row?.content && (row.content as { studio?: string }).studio === project.studio ? row.content : emptyDoc(project.studio, project.format, project.name);
   const parsed = schema.safeParse(raw);

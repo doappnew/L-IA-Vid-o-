@@ -24,10 +24,9 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
   if (!p) notFound();
   // Projets des nouveaux studios : espace de travail propre au studio (le studio Démo ci-dessous est inchangé).
   if ((p.studio ?? "demo") !== "demo") return <StudioWorkspace project={{ id: p.id, name: p.name, studio: p.studio, format: p.format ?? "16:9" }} />;
-  const { data: assets } = await sb.from("assets")
-    .select("id,kind,filename,storage_path,size_bytes,position,analysis,palette").eq("project_id", id).order("position");
-  const { data: sbRow } = await sb.from("storyboards").select("id,version,validated,content")
-    .eq("project_id", id).order("version", { ascending: false }).limit(1).maybeSingle();
+  const [{ data: assets }, { data: sbRow }] = await Promise.all([
+    sb.from("assets").select("id,kind,filename,storage_path,size_bytes,position,analysis,palette").eq("project_id", id).order("position"),
+    sb.from("storyboards").select("id,version,validated,content").eq("project_id", id).order("version", { ascending: false }).limit(1).maybeSingle()]);
 
   // Captures analysées utilisables par le Scénariste, avec aperçu (lien signé valable 1 h).
   const images = (assets ?? []).filter((a) => a.kind === "image");

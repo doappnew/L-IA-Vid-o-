@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/session";
 import { isAdminUser } from "@/lib/admin";
 import { configStatus } from "@/lib/config";
 import { STUDIOS, studioOf } from "@/lib/studios";
@@ -177,9 +178,9 @@ async function Journal({ sb }: { sb: SB }) {
 
 export default async function Admin({ searchParams }: { searchParams: Promise<{ vue?: string; q?: string; ok?: string; erreur?: string }> }) {
   const sb = await supabaseServer();
-  const { data } = await sb.auth.getUser();
-  if (!data.user) redirect("/login");
-  if (!isAdminUser(data.user)) notFound(); // page invisible pour les autres comptes
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  if (!isAdminUser(user)) notFound(); // page invisible pour les autres comptes
   const p = await searchParams;
   const view: View = p.vue && p.vue in VIEWS ? (p.vue as View) : "resume";
   return (

@@ -26,10 +26,13 @@ export async function proxy(req: NextRequest) {
       },
     },
   );
-  const { data } = await supabase.auth.getUser();
-  if (!data.user && isPrivate) return NextResponse.redirect(new URL("/login", req.url));
-  if (data.user && path === "/login") return NextResponse.redirect(new URL("/dashboard", req.url));
+  // Page de connexion : vérification complète (sinon une session révoquée tournerait en rond entre les deux pages).
+  if (path === "/login") return (await supabase.auth.getUser()).data.user ? NextResponse.redirect(new URL("/dashboard", req.url)) : res;
+  // Ailleurs : simple présence d'une session, sans appel réseau tant qu'elle n'a pas expiré. Ce n'est qu'un tri pour aller vite :
+  // la vraie vérification est faite par la mise en page privée, par chaque API et par les règles de la base.
+  const { data } = await supabase.auth.getSession();
+  if (!data.session && isPrivate) return NextResponse.redirect(new URL("/login", req.url));
   return res;
 }
 
-export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico|api/health|sw.js|manifest.webmanifest|offline.html|.*\\.(?:png|webp)$).*)"] };
+export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico|api/health|sw.js|manifest.webmanifest|offline.html|cadrage/|selfie/|music/|.*\\.(?:png|webp|jpg)$).*)"] };
