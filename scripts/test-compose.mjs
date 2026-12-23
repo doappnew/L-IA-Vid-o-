@@ -3,7 +3,7 @@ import * as C from "./matting/compose.mjs";
 import * as P from "../web/src/lib/placement.mjs";
 import { anchors, expandMask, pickNext } from "./matting/follow.mjs";
 import { OldScene, cleanEdges, dropCrumbs } from "./matting/clean.mjs";
-import { moved as shifted, shiftOf } from "./matting/follow.mjs";
+import { moved as slide, shiftOf } from "./matting/follow.mjs";
 import { RvmEngine } from "./matting/rvm.mjs";
 let ok = 0, ko = 0;
 const t = (name, v) => { if (v) ok++; else { ko++; console.error("ÉCHEC :", name); } };
@@ -123,7 +123,7 @@ const col = new Float32Array(3).fill(0), a1 = Float32Array.of(1); C.applyZones(a
 
 // Suivi : objet qui se déplace
 const scene2 = (x0) => { const p = new Uint8Array(Q * Q * 3).fill(90); for (let y = 30; y < 50; y++) for (let x = x0; x < x0 + 20; x++) { const i = (y * Q + x) * 3; p[i] = 200 + (x - x0); p[i + 1] = (y * 7) % 90; } return p; };
-t("suivi : déplacement mesuré", shiftOf(pv, scene2(40), scene2(51), 192, 108).join() === "11,0"); t("suivi : masque déplacé", shifted(pv, [11, 0])[35 * Q + 65] === 6 && shifted(pv, [11, 0])[35 * Q + 45] < 0);
+t("suivi : déplacement mesuré", shiftOf(pv, scene2(40), scene2(51), 192, 108).join() === "11,0"); t("suivi : masque déplacé", slide(pv, [11, 0])[35 * Q + 65] === 6 && slide(pv, [11, 0])[35 * Q + 45] < 0);
 
 // Traces de l'ancien décor : décor vert vu ailleurs dans la vidéo, personne orange, liseré à moitié vert
 const w3 = 160, h3 = 160, n3 = w3 * h3, make = (px) => { const rgb = Buffer.alloc(n3 * 3), al = new Float32Array(n3), f = new Float32Array(n3 * 3); for (let y = 0; y < h3; y++) for (let x = 0; x < w3; x++) { const i = y * w3 + x, a = x < px ? 1 : x < px + 4 ? 1 - (x - px + 0.5) / 4 : 0, c = [230 * a + 20 * (1 - a), 120 * a + 180 * (1 - a), 40 * a + 60 * (1 - a)]; al[i] = a; for (let k = 0; k < 3; k++) { rgb[i * 3 + k] = c[k]; f[i + k * n3] = c[k] / 255; } } return { rgb, al, f }; };

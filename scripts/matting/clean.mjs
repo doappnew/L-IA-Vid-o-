@@ -45,7 +45,10 @@ export function cleanEdges(alpha, fgr, rgb, W, H, scene, force = 1, lock = null)
     if (known) { // le pixel ressemble à l'ancien décor vide : c'est une trace, pas la personne
       let s = near[i], n = 1; if (x) { s += near[i - 1]; n++; } if (x < W - 1) { s += near[i + 1]; n++; } if (y) { s += near[i - W]; n++; } if (y < H - 1) { s += near[i + W]; n++; }
       a *= 1 - (1 - smoothstep(lo, hi, s / n)) * (1 - smoothstep(force > 1 ? 0.8 : 0.6, 0.97, a));
-      if (a > 0.15) a += (1 - a) * smoothstep(38, 85, s / n) * smoothstep(0.15, 0.55, a); // et l'inverse : très différent du décor vide, il fait partie du corps
+// Et l'inverse, un morceau du corps effacé à tort : sa vraie proportion se lit entre le décor vide et la couleur voisine du corps.
+      const q = (((y / cell) | 0) * gw + ((x / cell) | 0)) * 4, w = g[q + 3];
+      if (a > 0.15 && w) { let dot = 0, len = 0; for (let c = 0; c < 3; c++) { const v = (255 * g[q + c]) / w - B[j + c]; dot += (rgb[j + c] - B[j + c]) * v; len += v * v; }
+        const real = len > 1600 ? Math.min(1, dot / len) : 0; if (real > a) a += (real - a) * smoothstep(38, 85, s / n) * smoothstep(0.15, 0.55, a); }
     }
     const k = (((y / cell) | 0) * gw + ((x / cell) | 0)) * 4, inner = g[k + 3] > 0;
     for (let c = 0; c < 3; c++) {

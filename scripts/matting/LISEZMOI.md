@@ -24,7 +24,7 @@ l'option « Chercher aussi les objets tenus en main » en récupère certains ma
 Très peu de lumière ou un vêtement de la couleur du fond : contours moins précis. Au-dessus de 30 i/s, la vidéo est ramenée à 30 i/s.
 Toutes les personnes visibles sont gardées, y compris les passants.
 
-Traces : mesure sur une vidéo de synthèse au résultat connu (22–23/12/2026, contours en pixels par image) : ancien décor visible 679 → 235, corps perdu 943 → 696.
+Traces : mesure sur une vidéo de synthèse au résultat connu (22–23/12/2026, contours en pixels par image) : ancien décor visible 679 → 232, corps perdu 943 → 802.
 La suppression des traces est la meilleure quand la caméra est posée ; caméra mobile : seule la couleur des contours est corrigée.
 
 Licences : MobileSAM Apache-2.0, RVM GPL-3.0, U²-Net Apache-2.0 (modèles téléchargés au moment du rendu, empreinte SHA-256 vérifiée).
