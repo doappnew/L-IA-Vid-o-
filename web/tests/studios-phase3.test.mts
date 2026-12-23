@@ -3,6 +3,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { unsupportedClaims } from "../src/lib/claims";
 import { buildAdScript, fitDurations, type AdContext } from "../src/lib/ad-script";
 import { buildProductScript, type ProductContext } from "../src/lib/product-analysis";
+import { parseElements } from "../src/lib/elements-ai";
 import { contains, maskPolygon } from "../src/lib/contour";
 import { spotsFor } from "../src/lib/spots";
 import { PlaceAnswer } from "../src/lib/place-ai";
@@ -242,6 +243,10 @@ ok("accès : non-admin n'ouvre aucun nouveau studio", STUDIOS.filter((s) => s.ad
   const z = (keep: unknown) => DOCS.creator.safeParse({ studio: "creator", format: "9:16", keep }), t: [number, number][] = [[0, 0], [1, 0], [1, 1]];
   const old = z([t]), now = z([{ p: t, at: [0.7, 0.4], t: 1.5 }]);
   ok("zones : anciens projets lus, objet cadré avec point et instant", old.success && old.data.keep[0].p.length === 3 && now.success && now.data.keep[0].t === 1.5 && !z([{ p: t, at: [4, 0] }]).success);
+  const el = parseElements({ items: [{ label: "Table", box: [600, 0, 1000, 1000] }, { label: "Livre", box: [100, 100, 200, 200] }, { label: "Livre", box: [300, 100, 400, 200] }, { label: "Faux", box: [1, 2] }, { label: "Vide", box: [10, 10, 10, 10] }] });
+  ok("liste de l'IA : mal formés écartés, doublons numérotés, coordonnées 0..1", el.map((e) => e.label).join() === "Table,Livre,Livre 2" && el[0].box.t === 0.6 && el[0].box.r === 1);
+  let bad2 = false; try { parseElements({ rien: 1 }); } catch { bad2 = true; } ok("liste de l'IA : réponse inutilisable signalée", bad2);
+  ok("traces : réglage normal par défaut, transmis au moteur", now.data!.clean === "normal" && !DOCS.creator.safeParse({ studio: "creator", format: "9:16", clean: "max" }).success);
   ok("modèles du cadrage présents, moteur hébergé par le site", ["worker.js", "image.onnx", "toucher.onnx", "ort.wasm.min.js", "ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.mjs"].every((f) => existsSync(new URL(`../public/cadrage/${f}`, import.meta.url))));
 }
 

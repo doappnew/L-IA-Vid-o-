@@ -114,7 +114,7 @@ export async function buildProps(studio, plan, ctx) {
     const real = await probeDuration(path.join(ctx.pub, p.source));
     if (!real) throw new Error("Durée de la vidéo source illisible.");
     if (real > 61) throw new Error(`Vidéo source trop longue (${real.toFixed(1)} s, maximum 60 s).`);
-    const { source, mask, background, quality, keepObjects, debugViews, placement, decorView, keep, erase, front, light, shadow, ...rest } = p;
+    const { source, mask, background, quality, keepObjects, debugViews, placement, decorView, keep, erase, front, light, shadow, clean, ...rest } = p;
     const at = (f) => path.join(ctx.pub, f), shown = ctx.preview ? Math.min(real, PREVIEW_SEC) : real, durationSec = Math.round(shown * 1000) / 1000;
     let last = 0;
     const follow = (k) => { const n = Math.floor(k * 60); if (n >= last + 3) { last = n; console.log(`Détourage ${Math.round(k * 100)} %`); ctx.progress?.(n); } };
@@ -128,7 +128,7 @@ export async function buildProps(studio, plan, ctx) {
     console.log("Remplacement de l'arrière-plan (gratuit, sur ce serveur)…");
     const [width, height] = SIZE[p.format];
     const r = await replaceBackground({ source: at(source), background: at(background), out: at("incrustation.mp4"), width, height, workDir: ctx.pub, modelsDir: path.join(ctx.root, "out", "modeles"),
-      quality: quality ?? "auto", keepObjects: keepObjects === true, placement: placement ?? null, decorView: decorView ?? undefined, keep: keep ?? [], erase: erase ?? [], front: front ?? [], light: light === true, shadow: shadow === true, maxSec: shown, debugFile: debugViews ? path.join(ctx.root, "out", "vues-de-controle.mp4") : null, signal: ctx.signal, onProgress: follow });
+      quality: quality ?? "auto", keepObjects: keepObjects === true, placement: placement ?? null, decorView: decorView ?? undefined, keep: keep ?? [], erase: erase ?? [], front: front ?? [], light: light === true, shadow: shadow === true, clean: clean ?? "normal", maxSec: shown, debugFile: debugViews ? path.join(ctx.root, "out", "vues-de-controle.mp4") : null, signal: ctx.signal, onProgress: follow });
     for (const n of r.notes) console.log(`Note : ${n}`);
     console.log(`Détourage terminé : ${JSON.stringify(r.stats)}`);
     if (debugViews && !ctx.preview) ctx.debugFile = path.join(ctx.root, "out", "vues-de-controle.mp4");

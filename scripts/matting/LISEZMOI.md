@@ -13,6 +13,8 @@ fichier → décodage ffmpeg (rotation, couleurs, 24/25/30 i/s) → RVB 8 bits �
 | `job.mjs` | traitement complet : décodage, composition, export, annulation, nettoyage, vues de contrôle |
 | `rvm.mjs` | modèles, empreintes, états récurrents, contrôle des sorties |
 | `compose.mjs` | calculs purs, testés |
+| `follow.mjs` | suit dans la vidéo les objets cadrés par l'utilisateur (MobileSAM, `web/public/cadrage`) |
+| `clean.mjs` | efface les traces de l'ancien décor : décor vide reconstitué puis soustrait des contours |
 | `ancien.mjs` | ancien moteur, gardé en secours : variable `MATTING_ENGINE=ancien` |
 
 Tests : `node scripts/test-compose.mjs` (calculs) puis `node scripts/test-matting.mjs` (vraies vidéos).
@@ -22,4 +24,7 @@ l'option « Chercher aussi les objets tenus en main » en récupère certains ma
 Très peu de lumière ou un vêtement de la couleur du fond : contours moins précis. Au-dessus de 30 i/s, la vidéo est ramenée à 30 i/s.
 Toutes les personnes visibles sont gardées, y compris les passants.
 
-Licences : RVM GPL-3.0, U²-Net Apache-2.0 (modèles téléchargés au moment du rendu, empreinte SHA-256 vérifiée).
+Traces : mesure sur une vidéo de synthèse au résultat connu (22–23/12/2026, contours en pixels par image) : ancien décor visible 679 → 235, corps perdu 943 → 696.
+La suppression des traces est la meilleure quand la caméra est posée ; caméra mobile : seule la couleur des contours est corrigée.
+
+Licences : MobileSAM Apache-2.0, RVM GPL-3.0, U²-Net Apache-2.0 (modèles téléchargés au moment du rendu, empreinte SHA-256 vérifiée).

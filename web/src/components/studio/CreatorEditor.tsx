@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { CreatorDocT } from "@/lib/studio-docs";
-import { CREATOR_MAX_SEC, CUT_QUALITY } from "@/lib/studio-docs";
+import { CREATOR_MAX_SEC, CLEAN_LABEL, CUT_QUALITY } from "@/lib/studio-docs";
 import { DECORS, decorImage, decorThumb } from "@/lib/library";
 import { FormatPicker, SaveBar, Thumb, fmtSec, useStudioDoc, type StudioAsset } from "./kit";
 import { PaletteFields } from "./ad-parts";
@@ -69,6 +69,11 @@ export function CreatorEditor({ projectId, initial, validated, assets, formats, 
             <select value={doc.quality} onChange={(e) => update({ quality: e.target.value as CreatorDocT["quality"] })}>
               {Object.entries(CUT_QUALITY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select></label>
+          <label>Suppression des traces de l'ancienne image
+            <select value={doc.clean} onChange={(e) => update({ clean: e.target.value as CreatorDocT["clean"] })}>
+              {Object.entries(CLEAN_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select></label>
+          <p className="mut">Efface le voile et les couleurs de l'ancien décor autour de la personne. Le résultat est meilleur si le téléphone est posé pendant la vidéo.</p>
           <label className="check"><input type="checkbox" checked={doc.keepObjects} onChange={(e) => update({ keepObjects: e.target.checked })} /> Chercher aussi les objets tenus en main</label>
           <p className="mut">À cocher seulement si un objet (micro, téléphone, sac) disparaît. Le détourage est fait pour les personnes : avec cette option, un morceau de l'ancien décor peut rester.</p>
           <label className="check"><input type="checkbox" checked={doc.debugViews} onChange={(e) => update({ debugViews: e.target.checked })} /> Créer aussi la vidéo de contrôle</label>

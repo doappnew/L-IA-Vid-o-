@@ -27,7 +27,7 @@ export class Framing {
     this.w.postMessage({ type: "image", id: this.id, pixels, width: s.width, height: s.height }, [pixels.buffer]);
   }
   /** Cadrages possibles de l'objet touché. */
-  touch(x: number, y: number): Promise<Choice[]> { const ask = ++this.asks; return new Promise((r) => { this.wait.set(ask, r); this.w.postMessage({ type: "point", id: this.id, ask, x, y }); }); }
+  touch(x: number, y: number, box?: { l: number; t: number; r: number; b: number }): Promise<Choice[]> { const ask = ++this.asks; return new Promise((r) => { this.wait.set(ask, r); this.w.postMessage({ type: "point", id: this.id, ask, x, y, box }); }); }
   scan(points: Pt[]) { this.w.postMessage({ type: "scan", id: this.id, points }); }
   close() { this.w.terminate(); }
 }

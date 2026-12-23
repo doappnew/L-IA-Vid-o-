@@ -305,3 +305,4 @@ details.card>summary::-webkit-details-marker{display:none}
 @keyframes dot{50%{box-shadow:0 0 0 9px rgba(255,255,255,.12),0 1px 6px rgba(0,0,0,.5)}}
 @media (prefers-reduced-motion:reduce){.placer-dot{animation:none}}
 .placer-row .btn{width:auto;margin:0}.placer-undo{align-items:center}
+.placer-list{border:1px solid var(--line);border-radius:14px;padding:6px 14px 10px;margin:10px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 12px}.placer-list legend{font-weight:700;padding:0 6px}.placer-list label.check{min-height:44px;margin:0}

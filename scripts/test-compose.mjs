@@ -2,6 +2,8 @@
 import * as C from "./matting/compose.mjs";
 import * as P from "../web/src/lib/placement.mjs";
 import { anchors, expandMask, pickNext } from "./matting/follow.mjs";
+import { OldScene, cleanEdges, dropCrumbs } from "./matting/clean.mjs";
+import { moved as shifted, shiftOf } from "./matting/follow.mjs";
 import { RvmEngine } from "./matting/rvm.mjs";
 let ok = 0, ko = 0;
 const t = (name, v) => { if (v) ok++; else { ko++; console.error("ÉCHEC :", name); } };
@@ -118,5 +120,20 @@ const an = anchors(sq(40, 30, 20), 192, 108); t("repères : boîte exacte, point
 const pv = sq(40, 30, 20); t("suivi : cadrage le plus proche choisi", pickNext([sq(100, 60, 20), sq(43, 31, 20), sq(20, 10, 80)], [0.99, 0.9, 0.95], pv, 400)?.[31 * Q + 62] === 6); t("suivi : objet disparu reconnu", pickNext([sq(120, 60, 20)], [0.99], pv, 400) === null);
 const i8 = (m) => Int8Array.from(m, (v) => v * 12), ex = expandMask(i8(pv), i8(pv), 0, 768, 432, 384, 216); t("masque agrandi à sa place", ex[80 * 384 + 100] === 1 && ex[80 * 384 + 140] === 0 && ex[20 * 384 + 100] === 0);
 const col = new Float32Array(3).fill(0), a1 = Float32Array.of(1); C.applyZones(a1, col, new Float32Array(3).fill(0.8), Float32Array.of(1), null, 1); t("zone gardée : couleur d'origine même là où le modèle était sûr", Math.abs(col[0] - 0.8) < 1e-6);
+
+// Suivi : objet qui se déplace
+const scene2 = (x0) => { const p = new Uint8Array(Q * Q * 3).fill(90); for (let y = 30; y < 50; y++) for (let x = x0; x < x0 + 20; x++) { const i = (y * Q + x) * 3; p[i] = 200 + (x - x0); p[i + 1] = (y * 7) % 90; } return p; };
+t("suivi : déplacement mesuré", shiftOf(pv, scene2(40), scene2(51), 192, 108).join() === "11,0"); t("suivi : masque déplacé", shifted(pv, [11, 0])[35 * Q + 65] === 6 && shifted(pv, [11, 0])[35 * Q + 45] < 0);
+
+// Traces de l'ancien décor : décor vert vu ailleurs dans la vidéo, personne orange, liseré à moitié vert
+const w3 = 160, h3 = 160, n3 = w3 * h3, make = (px) => { const rgb = Buffer.alloc(n3 * 3), al = new Float32Array(n3), f = new Float32Array(n3 * 3); for (let y = 0; y < h3; y++) for (let x = 0; x < w3; x++) { const i = y * w3 + x, a = x < px ? 1 : x < px + 4 ? 1 - (x - px + 0.5) / 4 : 0, c = [230 * a + 20 * (1 - a), 120 * a + 180 * (1 - a), 40 * a + 60 * (1 - a)]; al[i] = a; for (let k = 0; k < 3; k++) { rgb[i * 3 + k] = c[k]; f[i + k * n3] = c[k] / 255; } } return { rgb, al, f }; };
+const past = new OldScene(n3); for (let k = 0; k < 12; k++) { const q = make(40); past.add(q.rgb, q.al); } t("caméra posée reconnue", past.still());
+const cl = make(80), ghost = 100 * w3 + 120; for (let y = 95; y < 105; y++) for (let x = 81; x < 130; x++) if (x > 84) cl.al[y * w3 + x] = 0.4; // voile laissé par le mouvement
+const edge = 20 * w3 + 81, before3 = cl.f[edge + n3]; const same = Float32Array.from(cl.al); cleanEdges(cl.al, cl.f, cl.rgb, w3, h3, past, 1);
+t("voile identique à l'ancien décor : effacé", cl.al[ghost] === 0); t(`liseré : couleur de l'ancien décor retirée (vert ${(before3 * 255) | 0} → ${(cl.f[edge + n3] * 255) | 0}, vrai 120)`, Math.abs(cl.f[edge + n3] * 255 - 120) < 6 && before3 * 255 > 135); t("personne intacte", cl.al[20 * w3 + 40] === 1);
+const no = make(80); no.al[ghost] = 0.4; cleanEdges(no.al, no.f, no.rgb, w3, h3, past, 0); t("nettoyage désactivé : rien ne change", Math.abs(no.al[ghost] - 0.4) < 1e-6);
+const lk = make(80), lockAll = new Float32Array(n3).fill(1); lk.al[ghost] = 0.4; cleanEdges(lk.al, lk.f, lk.rgb, w3, h3, past, 2, lockAll); t("zone gardée jamais nettoyée", Math.abs(lk.al[ghost] - 0.4) < 1e-6);
+const cr = make(80).al; cr[150 * w3 + 150] = 0.9; dropCrumbs(cr, w3, h3); t("miette isolée effacée", cr[150 * w3 + 150] === 0 && cr[0] === 1);
+const mv = new OldScene(n3); for (let k = 0; k < 12; k++) { const b3 = Buffer.alloc(n3 * 3); for (let i = 0; i < b3.length; i++) b3[i] = ((((i / 3) | 0) % w3) + k * 9) % 32 < 16 ? 40 : 200; mv.add(b3, new Float32Array(n3)); } t("caméra mobile reconnue", !mv.still());
 
 console.log(`${ok} vérifications OK, ${ko} échec(s).`); process.exit(ko ? 1 : 0);

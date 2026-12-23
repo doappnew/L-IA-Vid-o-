@@ -24,11 +24,11 @@ async function image({ id, pixels, width, height }) {
   const t = performance.now(), r = await enc.run({ image: new ort.Tensor("float32", x, [1, 3, S, S]) }); if (id !== job) return;
   emb = { id, t: r.emb, w: width * scale, h: height * scale }; say({ type: "ready", id, ms: Math.round(performance.now() - t) });
 }
-async function touch(px, py) {
-  const T = ort.Tensor, r = await dec.run({ emb: emb.t, points: new T("float32", Float32Array.of(px * emb.w, py * emb.h, 0, 0), [1, 2, 2]), labels: new T("float32", Float32Array.of(1, -1), [1, 2]), mask: new T("float32", new Float32Array(Q * Q), [1, 1, Q, Q]), has_mask: new T("float32", new Float32Array(1), [1]) });
+async function touch(px, py, box) { // un point, ou la boîte d'un objet nommé par l'IA
+  const T = ort.Tensor, at = box ? [box.l * emb.w, box.t * emb.h, box.r * emb.w, box.b * emb.h] : [px * emb.w, py * emb.h, 0, 0], r = await dec.run({ emb: emb.t, points: new T("float32", Float32Array.from(at), [1, 2, 2]), labels: new T("float32", Float32Array.from(box ? [2, 3] : [1, -1]), [1, 2]), mask: new T("float32", new Float32Array(Q * Q), [1, 1, Q, Q]), has_mask: new T("float32", new Float32Array(1), [1]) });
   return { masks: r.masks.data.slice(Q * Q, 4 * Q * Q), scores: [...r.scores.data].slice(1) }; // les trois cadrages : partie, objet, ensemble
 }
-async function point({ id, ask, x, y }) { if (emb?.id !== id) return; const r = await touch(x, y); say({ type: "mask", id, ask, w: emb.w / 4, h: emb.h / 4, ...r }, [r.masks.buffer]); }
+async function point({ id, ask, x, y, box }) { if (emb?.id !== id) return; const r = await touch(x, y, box); say({ type: "mask", id, ask, w: emb.w / 4, h: emb.h / 4, ...r }, [r.masks.buffer]); }
 /** Repère d'avance quelques objets nets, pour afficher des points à toucher. S'arrête dès qu'on touche l'image. */
 async function scan({ id, points }) {
   const found = [];

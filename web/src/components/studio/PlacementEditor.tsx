@@ -5,6 +5,7 @@ import { EDGE, SHADOW, autoPlacement, decorCrop, decorToOutput, innerEdges, ligh
 import { spotsFor } from "@/lib/spots";
 import { personMask } from "@/lib/selfie";
 import { Framing, type Choice } from "@/lib/framing";
+import type { ElementT } from "@/lib/elements-ai";
 import { contains, type Pt } from "@/lib/contour";
 
 type Mode = "place" | "keep" | "erase" | "front" | "decor";
@@ -182,6 +183,26 @@ export function PlacementEditor({ projectId, doc, update: write, videoUrl, decor
     setNote(""); const level = found.reduce((b, c, i) => (c.score > found[b].score ? i : b), 0);
     update({ [mode]: [...list, asZone(found[level], [x, y])] } as Partial<CreatorDocT>); setPick({ mode, list: found, level, at: [x, y] });
   }
+  /* ---------- Liste des objets par l'IA ---------- */
+  const [items, setItems] = useState<ElementT[] | null>(null);
+  useEffect(() => { setItems(null); }, [frame]);
+  async function listObjects() {
+    if (!frame) return; setBusy("L'IA repère les objets…"); setErr(""); setNote("");
+    const r = await fetch(`/api/projects/${projectId}/studio/elements`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: jpeg(frame, frame.width, frame.height, 1024) }) }).catch(() => null);
+    const j = await r?.json().catch(() => null); setBusy("");
+    if (!r?.ok || !j) { setErr(j?.error ?? "L'IA ne répond pas. Touchez directement les objets sur l'image."); return; }
+    setItems(j.items); if (!j.items.length) setNote("L'IA n'a repéré aucun objet à garder. Vous pouvez toucher l'image.");
+  }
+  async function toggle(e: ElementT) {
+    if (mode !== "keep" && mode !== "erase") return; const list = doc[mode], has = list.findIndex((z) => z.label === e.label); setPick(null);
+    if (has >= 0) { update({ [mode]: list.filter((_, i) => i !== has) } as Partial<CreatorDocT>); return; }
+    if (list.length >= MAX_ZONES) { setNote(`${MAX_ZONES} zones au maximum.`); return; }
+    const b = e.box, at: Pt = [(b.l + b.r) / 2, (b.t + b.b) / 2]; setAim({ state: "ask", part: 1 }); const found = (await framing.current?.touch(at[0], at[1], b)) ?? []; setAim({ state: "ready", part: 1 });
+    const fit = (c: Choice) => { const x = c.p.map((q) => q[0]), y = c.p.map((q) => q[1]), l = Math.min(...x), r = Math.max(...x), t = Math.min(...y), d = Math.max(...y), i = Math.max(0, Math.min(r, b.r) - Math.max(l, b.l)) * Math.max(0, Math.min(d, b.b) - Math.max(t, b.t)); return i / ((r - l) * (d - t) + (b.r - b.l) * (b.b - b.t) - i); };
+    const best = [...found].sort((x, y) => fit(y) * y.score - fit(x) * x.score)[0];
+    if (!best || fit(best) < 0.3) { setNote(`« ${e.label} » n'a pas pu être cadré : touchez-le directement sur l'image.`); return; }
+    const inner = contains(best.p, at[0], at[1]) ? at : best.p[0]; setNote(""); update({ [mode]: [...list, { ...asZone(best, inner), label: e.label }] } as Partial<CreatorDocT>);
+  }
   const resize = (level: number) => { if (!pick || pick.mode !== mode) return; const list = doc[pick.mode]; update({ [pick.mode]: [...list.slice(0, -1), asZone(pick.list[level], pick.at)] } as Partial<CreatorDocT>, "cadrage"); setPick({ ...pick, level }); };
 
   /* ---------- Gestes ---------- */
@@ -259,6 +280,10 @@ export function PlacementEditor({ projectId, doc, update: write, videoUrl, decor
         {zones && !byHand && !busy && aim.state !== "ready" && aim.state !== "off" && <span className="placer-busy" role="status">{aim.state === "load" ? `Préparation (une seule fois) : ${Math.round(aim.part * 100)} %` : aim.state === "study" ? "Repérage des objets…" : "Cadrage…"}</span>}
         {busy && <span className="placer-busy" role="status">{busy}</span>}
       </div>
+      {onSource && ai && !byHand && (items === null
+        ? <div className="placer-spots"><button type="button" className="btn small" disabled={!frame || !!busy || aim.state !== "ready"} onClick={listObjects}>✨ Lister les objets</button></div>
+        : items.length > 0 && <fieldset className="placer-list"><legend>{mode === "keep" ? "Cochez ce qu'il faut garder" : "Cochez ce qu'il faut enlever"}</legend>
+            {items.map((e) => <label key={e.label} className="check"><input type="checkbox" disabled={aim.state !== "ready"} checked={(mode === "keep" ? doc.keep : doc.erase).some((z) => z.label === e.label)} onChange={() => toggle(e)} /> {e.label}</label>)}</fieldset>)}
       {pick && pick.mode === mode && pick.list.length > 1 && (
         <div className="placer-row" role="radiogroup" aria-label="Taille du cadrage"><span className="mut">Cadrage :</span>
           {pick.list.map((_, i) => <button key={i} type="button" role="radio" aria-checked={i === pick.level} className={`chip${i === pick.level ? " on" : ""}`} onClick={() => resize(i)}>{LEVELS[pick.list.length - 1][i]}</button>)}
@@ -288,7 +313,7 @@ export function PlacementEditor({ projectId, doc, update: write, videoUrl, decor
         </div>)}
       {len > 0.5 && <label>Moment de la vidéo : {time.toFixed(1)} s<input type="range" min={0} max={Math.max(0.1, len - 0.1)} step={0.1} value={time}
         onChange={(e) => { const t = +e.target.value; setTime(t); if (video.current) video.current.currentTime = t; }} /></label>}
-      <p className="mut">Cet aperçu montre la position exacte. Le détourage de la vidéo finale est plus précis.{ai ? " Le bouton de l'IA envoie une image de votre vidéo et le décor à Google Gemini." : ""}</p>
+      <p className="mut">Cet aperçu montre la position exacte. Le détourage de la vidéo finale est plus précis.{ai ? " Les boutons ✨ envoient une image de votre vidéo, et le décor pour le placement, à Google Gemini." : ""}</p>
     </div>
   );
 }

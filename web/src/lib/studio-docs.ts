@@ -120,8 +120,8 @@ export type ProductAdDocT = z.infer<typeof ProductAdDoc>;
 export const MAX_ZONES = 12, MAX_POINTS = 160;
 const Pts = z.array(z.tuple([z.number().min(-0.01).max(1.01), z.number().min(-0.01).max(1.01)])).min(3).max(MAX_POINTS);
 /** Zone : contour, et pour un objet cadré automatiquement le point touché (`at`) et l'instant (`t`), qui permettent de le suivre dans la vidéo. */
-const Zone = z.union([Pts.transform((p) => ({ p })), z.object({ p: Pts, at: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional(), t: z.number().min(0).max(600).optional() })]);
-export type ZoneT = { p: [number, number][]; at?: [number, number]; t?: number };
+const Zone = z.union([Pts.transform((p) => ({ p })), z.object({ p: Pts, at: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional(), t: z.number().min(0).max(600).optional(), label: z.string().trim().max(40).optional() })]);
+export type ZoneT = { p: [number, number][]; at?: [number, number]; t?: number; label?: string };
 const Zones = z.array(Zone).max(MAX_ZONES).default([]).transform((l): ZoneT[] => l);
 export const CreatorDoc = z.object({
   studio: z.literal("creator"), ...base,
@@ -142,8 +142,10 @@ export const CreatorDoc = z.object({
   decorView: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), zoom: z.number().min(1).max(3) }).default({ x: 0.5, y: 0.5, zoom: 1 }),
   keep: Zones, erase: Zones, // zones entourées sur la vidéo d'origine
   front: Zones, // éléments du décor qui passent devant la personne
+  clean: z.enum(["normal", "strong", "off"]).default("normal"), // traces de l'ancien décor sur les contours
   light: z.boolean().default(true), shadow: z.boolean().default(true),
 });
+export const CLEAN_LABEL = { normal: "Normale (conseillée)", strong: "Forte (si un voile suit encore la personne)", off: "Aucune" } as const;
 /** Réglages du détourage proposés à l'écran. */
 export const CUT_QUALITY = {
   auto: "Automatique (conseillé)", quality: "Qualité maximale (plus lent)", balanced: "Équilibré", performance: "Rapide (détails fins moins précis)",
@@ -298,7 +300,7 @@ export function checkDoc(doc: z.infer<(typeof DOCS)[StudioDocId]>, assets: Asset
       plan = { format: doc.format, fps: 30, ...(doc.title ? { title: doc.title } : {}), palette: doc.palette,
         subtitles: doc.subtitlesOn ? doc.subtitles.filter((c) => c.start < totalSec) : [],
         source: `media:${a.storage_path}`, background: bg, quality: doc.quality, keepObjects: doc.keepObjects, debugViews: doc.debugViews,
-        placement: doc.placement, decorView: doc.decorView, keep: doc.keep, erase: doc.erase, front: doc.front, light: doc.light, shadow: doc.shadow,
+        placement: doc.placement, decorView: doc.decorView, keep: doc.keep, erase: doc.erase, front: doc.front, light: doc.light, shadow: doc.shadow, clean: doc.clean,
         ...(extra.maskPath ? { mask: `media:${extra.maskPath}` } : {}) }; // sans masque : détourage gratuit par le moteur de rendu
     }
   }
